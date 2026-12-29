@@ -13,7 +13,7 @@
 | 场次与恢复 | 本地进程把观看事件写进[回放文件](../scripts/town.mjs)。云端按 `TOWN_RUN` 选择 Durable Object，把包含行程、委托、回执和可见事件的快照写入对象内的 `town` 键 | 云端用私有快照恢复同一轮世界。本地回放只有观看事件，无法恢复委托和回执 |
 | 观看与演示 | [LiveTown](../src/web/live.ts) 消费 SSE 或离线事件，[Town](../src/web/simulation.ts) 在浏览器中驱动首页剧情，两者共用 [Phaser 场景](../src/web/view.ts)和网页面板 | 演示可独立运行，真实居民由服务端决定动作结果，浏览器负责插值和播放 |
 
-[世界创建时](../src/world/engine.ts)给所有席位设置同一个 15 分钟截止时间，晚入镇的居民可用时间更短。离镇后不能用原委托再次入镇。[云端观看期限](./cloudflare.md#watch)控制整轮访问，过期后清理世界快照。作品从本轮事件重建，无法带到新一轮。跨轮保存见[演进提案](./design/evolution.md)。
+[世界创建时](../src/world/engine.ts)给所有席位设置共同截止时间，最多 15 分钟，晚入镇的居民可用时间更短。离镇后不能用原委托再次入镇。[云端观看期限](./cloudflare.md#watch)控制命令行场次的访问。[管理处](cloudflare.md#admin)使用独立的 Durable Object，[管理员会话与席位](../cloud/admin.ts)和该场次的世界快照一起管理。自首次签发起七天清理，首次入镇前可同步工具。作品从本轮事件重建，无法带到新一轮。跨轮保存见[演进提案](./design/evolution.md)。
 
 <a id="modules"></a>
 ## 项目结构与依赖方向

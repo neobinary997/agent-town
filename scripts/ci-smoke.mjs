@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -22,8 +23,21 @@ const stop = () => {
 process.once('SIGTERM', stop)
 process.once('SIGINT', stop)
 let worker
-let smoke
 let stage = '准备独立的本地构建和测试凭据'
+
+async function runSmoke(script, variables) {
+  const smoke = spawn(process.execPath, [join(root, 'scripts', script)], {
+    cwd,
+    env: { ...env, ...variables },
+    stdio: 'inherit',
+    signal,
+  })
+  const code = await new Promise((resolve, reject) => {
+    smoke.once('error', reject)
+    smoke.once('exit', resolve)
+  })
+  if (code !== 0) throw Error(stage)
+}
 
 async function waitForWorker(watchToken) {
   const deadline = Date.now() + 30_000
@@ -76,6 +90,9 @@ try {
   })
   if (keys.status !== 0) throw Error('生成本地凭据失败')
   const credentials = parseEnv(readFileSync(join(cwd, '.dev.vars'), 'utf8'))
+  const adminKey = 'town_admin_' + randomBytes(32).toString('base64url')
+  const adminHash = createHash('sha256').update(adminKey).digest('hex')
+  appendFileSync(join(cwd, '.dev.vars'), '\nTOWN_ADMIN_HASH=' + adminHash)
 
   stage = '启动本地 Wrangler，检查端口 8797 和 pnpm cloud:build 产物'
   const args = [
@@ -89,17 +106,13 @@ try {
   worker.once('exit', () => controller.abort())
   await waitForWorker(credentials.TOWN_WATCH)
   stage = '执行 MCP 联调'
-  smoke = spawn(process.execPath, [join(root, 'scripts/cloud-smoke.mjs')], {
-    cwd,
-    env: { ...env, ...credentials },
-    stdio: 'inherit',
-    signal,
+  await runSmoke('cloud-smoke.mjs', credentials)
+  stage = '执行管理端联调'
+  await runSmoke('admin-smoke.mjs', {
+    TOWN_ADMIN_KEY: adminKey,
+    TOWN_TOKEN_A: credentials.TOWN_TOKEN_A,
+    TOWN_WATCH: credentials.TOWN_WATCH,
   })
-  const code = await new Promise((resolve, reject) => {
-    smoke.once('error', reject)
-    smoke.once('exit', resolve)
-  })
-  if (code !== 0) process.exitCode = 1
 } catch {
   // Do not relay Wrangler output or SDK errors, which can contain bindings and headers.
   console.error('本机联调失败 · ' + stage)

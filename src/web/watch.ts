@@ -61,10 +61,13 @@ export function watchTown(
       }
       history.replaceState(null, '', location.pathname + location.search)
     }
-    stream = new EventSource('/api/live')
+    const managed = !invitation && params.get('managed') === '1'
+    stream = new EventSource(managed ? '/api/live?managed=1' : '/api/live')
     stream.onmessage = ({ data }) => receive(data)
     stream.onerror = () => {
-      setConnection(stream?.readyState === EventSource.CLOSED ? '请用观看链接打开' : '重连中')
+      setConnection(stream?.readyState === EventSource.CLOSED
+        ? managed ? '请重新登录管理端' : '请用观看链接打开'
+        : '重连中')
     }
   }
   void connect().catch(() => {

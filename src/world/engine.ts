@@ -12,6 +12,7 @@ import {
 
 export type WorldOptions = {
   now?: () => number
+  expiresAt?: number
   grants?: [readonly Scope[], readonly Scope[], (readonly Scope[])?]
   size?: 2 | 3
   snapshot?: WorldSnapshot
@@ -43,7 +44,7 @@ export class WorldEngine {
       return
     }
     this.scenery = chooseScenery(options.environment)
-    const deadline = this.now() + 15 * 60_000
+    const deadline = Math.min(this.now() + 15 * 60_000, options.expiresAt ?? Infinity)
     this.residents = [
       makeResident(0, deadline, options.grants?.[0] ?? scopes),
       makeResident(1, deadline, options.grants?.[1] ?? scopes),

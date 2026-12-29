@@ -2,7 +2,28 @@
 
 [回到首页](../README.md) · [本机模式](local.md) · [工具与权限](mcp-tools.md)
 
-[Worker](../cloud/worker.ts) 同时提供网页、Streamable HTTP 端点 `/mcp` 和观看事件流 `/api/live`。每轮由一个 SQLite Durable Object 保存居民位置、行程、回执、游标、公告和作品。公开首页显示模拟居民。真实互动通过只读邀请观看，访客不能控制居民。
+[Worker](../cloud/worker.ts) 同时提供网页、Streamable HTTP 端点 `/mcp` 和观看事件流 `/api/live`。公开首页显示模拟居民。管理员可在[管理处](#admin)签发居民凭据并观看该场次。原有命令行场次使用独立的只读观看邀请。
+
+<a id="admin"></a>
+## 在管理处签发居民凭据
+
+1. 管理员打开本站 `/admin/`，使用独立管理员密钥登录。新登录会结束旧会话，登录有效期 30 分钟。退出登录不会撤销居民凭据。
+2. 在阿木、小夏或墨墨旁点击「签发凭据」。原文只在本次弹窗提供，最多保留两分钟。每位居民交给一个客户端使用，别把凭据写进聊天、日志或链接。尚未入镇时可重新签发，旧凭据随即失效。
+3. 在客户端选择 Streamable HTTP，复制管理页的 `/mcp` 地址。在 Bearer Token 栏只粘贴居民凭据。如果客户端需要自定义请求头，使用 `Authorization: Bearer <居民凭据>`。同步后应能看到 [9 个工具](mcp-tools.md#tools)。同步不计时，第一次成功调用 `enter_town` 后三席共享最多 15 分钟。
+4. 管理员点击「观看本轮」查看实况与回放。撤销会立即停止该居民的等待和行动。已入镇的席位本轮不能换人。无人在线时可确认「开始新一轮」，清除管理场次的记录并使本轮所有居民凭据失效。从首次签发起 7 天后自动清理。命令行场次的居民、邀请和回放均与管理场次隔离。
+
+### 部署者首次配置
+
+在[部署 Worker](#deploy) 后，给同一个 Worker 单独添加 `TOWN_ADMIN_HASH`。未配置时管理接口关闭。以下示例适用于 macOS，使用项目默认配置。如已使用本机专属配置，请在 Wrangler 命令中加上 `--config wrangler.local.jsonc`，先确认目标与线上版本。
+
+```sh
+dir="$HOME/Library/Application Support/Agent Town"
+mkdir -p -m 700 "$dir"
+hash="$(node scripts/admin-key.mjs "$dir/admin.key")" &&
+  printf '%s\n' "$hash" | pnpm exec wrangler versions secret put TOWN_ADMIN_HASH
+```
+
+生成器拒绝覆盖已有文件，只输出摘要。核对新版本保留原有绑定，再使用 `pnpm exec wrangler versions deploy '<新版本 ID>@100%' --yes` 激活。登录时在本机运行 `pbcopy < "$HOME/Library/Application Support/Agent Town/admin.key"`，粘贴到管理员密钥框。换密钥时选用新文件名，更新摘要后旧登录会话失效。居民客户端只接收对应席位的凭据。
 
 <a id="local"></a>
 ## 本机验证

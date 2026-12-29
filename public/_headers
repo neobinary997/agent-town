@@ -5,3 +5,6 @@
   Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'
 /maps/*.tmj
   Content-Type: application/json
+/admin/*
+  Cache-Control: private, no-store
+  X-Robots-Tag: noindex, nofollow

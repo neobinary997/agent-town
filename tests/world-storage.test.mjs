@@ -7,6 +7,20 @@ const write = (args = {}) => ({ request_id: randomUUID(), ...args })
 const restore = (world) =>
   new World({ now: world.now, snapshot: JSON.parse(JSON.stringify(world.snapshot())) })
 
+test('临近管理场次清理时缩短入镇期限，清理时结束等待', async () => {
+  let now = 100_000
+  const expiresAt = now + 10_000
+  const world = new World({ now: () => now, expiresAt, size: 3 })
+  const { visit_id, cursor, expires_unix_ms } = await world.call(0, 'enter_town', write())
+  assert.equal(expires_unix_ms, expiresAt)
+  const recovered = restore(world)
+  const waiting = recovered.call(0, 'wait_for_event', { visit_id, after: cursor, timeout_seconds: 30 })
+  now = expiresAt
+  recovered.tick()
+  assert.equal((await waiting).code, 'VISIT_UNAVAILABLE')
+  assert.equal(recovered.events.at(-1).kind, 'leave')
+})
+
 test('还原后保留授权、发言回执、冷却、额度和各自的事件游标', async () => {
   const world = new World({ now: () => 100_000, grants: [['town:visit', 'town:say'], ['town:visit']] })
   const a = await world.call(0, 'enter_town', write())

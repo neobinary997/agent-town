@@ -1,11 +1,14 @@
 import { DurableObject } from 'cloudflare:workers'
-import { timingSafeEqual } from 'node:crypto'
+import { Administration, adminCookie, bearer, fail, loginValid, matches, privateHeaders, residentToken, roomName } from './admin.ts'
+import { makeResident } from '../src/world/residents.ts'
+import { scopes } from '../src/world/policy.ts'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { containsCredential, createToolServer, forbiddenTool } from '../mcp/tools.ts'
 import { World, type WorldSnapshot } from '../mcp/world.ts'
 
 interface Env {
   SQUARE: DurableObjectNamespace<Square>
+  TOWN_ADMIN_HASH?: string
   TOWN_TOKEN_A: string
   TOWN_TOKEN_B: string
   TOWN_TOKEN_C: string
@@ -16,28 +19,6 @@ interface Env {
 
 const cookieName = '__Host-town-view'
 const encoder = new TextEncoder()
-const privateHeaders = {
-  'Cache-Control': 'private, no-store',
-  'Referrer-Policy': 'no-referrer',
-  'X-Content-Type-Options': 'nosniff',
-}
-const fail = (status: number) =>
-  new Response(null, {
-    status,
-    headers: { ...privateHeaders, ...(status === 401 ? { 'WWW-Authenticate': 'Bearer' } : {}) },
-  })
-function matches(value: string | undefined, secret: string) {
-  if (
-    !value ||
-    !secret ||
-    secret.length < 24 ||
-    value.length !== secret.length ||
-    !/^[A-Za-z0-9_-]+$/.test(value)
-  )
-    return false
-  return timingSafeEqual(encoder.encode(value), encoder.encode(secret))
-}
-
 export default {
   async fetch(req: Request, env: Env) {
     const url = new URL(req.url)
@@ -45,9 +26,35 @@ export default {
     if (origin !== null && origin !== url.origin) return fail(403)
     if (url.protocol !== 'https:' && url.hostname !== '127.0.0.1' && url.hostname !== 'localhost')
       return fail(403)
-    if (!env.TOWN_RUN || !(Date.now() < Number(env.TOWN_WATCH_UNTIL))) return fail(410)
-    const token = req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]+)$/i)?.[1]
     const path = url.pathname
+    const token = bearer(req)
+    const admin = path.startsWith('/api/admin/')
+    const watchManaged = path === '/api/live' && url.searchParams.get('managed') === '1'
+    const managed = path === '/mcp' && !!token && residentToken.test(token)
+    // A watch_path has no room identifier. If both sessions exist, try the admin room first.
+    if (path.startsWith('/residents/') && adminCookie(req) && env.TOWN_ADMIN_HASH) {
+      if (req.method !== 'GET') return fail(405)
+      const lookup = await env.SQUARE.getByName(roomName).fetch(url, {
+        headers: { Cookie: req.headers.get('Cookie')! }, redirect: 'manual',
+      })
+      if (lookup.status !== 404 && lookup.status !== 401) return lookup
+    }
+    if (path === '/mcp' && Number(req.headers.get('Content-Length')) > 32768) return fail(413)
+    if (admin || watchManaged || managed) {
+      const hash = env.TOWN_ADMIN_HASH
+      if (!hash || !/^[a-f0-9]{64}$/.test(hash)) return fail(admin ? 503 : 401)
+      if (admin && origin !== url.origin) return fail(403)
+      if (req.method !== (watchManaged ? 'GET' : 'POST')) return fail(405)
+      if (path === '/api/admin/login') {
+        if (!loginValid(req, hash)) return fail(401)
+      } else if (!managed && !adminCookie(req)) return fail(401)
+      const headers = new Headers(req.headers)
+      headers.delete('X-Town-Slot')
+      if (managed) headers.delete('Cookie')
+      else headers.delete('Authorization')
+      return env.SQUARE.getByName(roomName).fetch(new Request(req, { headers }))
+    }
+    if (!env.TOWN_RUN || !(Date.now() < Number(env.TOWN_WATCH_UNTIL))) return fail(410)
     if (path === '/api/watch') {
       if (req.method !== 'POST') return fail(405)
       if (!matches(token, env.TOWN_WATCH)) return fail(401)
@@ -77,7 +84,6 @@ export default {
             : -1
       if (slot === -1) return fail(401)
       if (req.method !== 'POST') return fail(405)
-      if (Number(req.headers.get('Content-Length')) > 32768) return fail(413)
       headers.set('X-Town-Slot', String(slot))
     } else if (path === '/api/live' || path === '/api/state' || path.startsWith('/residents/')) {
       const viewer = req.headers
@@ -95,11 +101,12 @@ export default {
   },
 }
 
-type Listener = { controller: ReadableStreamDefaultController<Uint8Array>; close: () => void }
+type Listener = { request: Request; controller: ReadableStreamDefaultController<Uint8Array>; close: () => void }
 type Stored = { data: WorldSnapshot; purgeAt: number }
 
 export class Square extends DurableObject<Env> {
   private world?: World
+  private readonly admin?: Administration
   private purgeAt: number
   private viewers = new Set<Listener>()
   private requests: [number[], number[], number[]] = [[], [], []]
@@ -107,7 +114,11 @@ export class Square extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     const saved = ctx.storage.kv.get<Stored>('town')
-    this.purgeAt = saved?.purgeAt ?? Number(env.TOWN_WATCH_UNTIL)
+    if (ctx.id.equals(env.SQUARE.idFromName(roomName))) {
+      this.admin = new Administration(ctx.storage.kv, env.TOWN_ADMIN_HASH ?? '')
+    }
+    this.purgeAt = this.admin ? this.admin.purgeAt ?? Infinity :
+      saved?.purgeAt ?? Number(env.TOWN_WATCH_UNTIL)
     if (saved) this.connectWorld(new World({ snapshot: saved.data }))
   }
 
@@ -126,17 +137,29 @@ export class Square extends DurableObject<Env> {
   }
 
   private schedule() {
+    if (!Number.isFinite(this.purgeAt)) return
     const next = this.world?.nextWake() ?? this.purgeAt
     this.ctx.waitUntil(this.ctx.storage.setAlarm(Math.min(next, this.purgeAt)))
   }
 
-  async alarm() {
-    if (Date.now() >= this.purgeAt) {
-      this.world = undefined
-      this.ctx.storage.kv.delete('town')
-      for (const listener of this.viewers) listener.close()
-      return
+  private clearRound() {
+    if (this.admin && this.world) {
+      // Finish pending waits at retention expiry without publishing another frame.
+      this.world.onChange = () => {}
+      this.world.tick()
     }
+    this.world = undefined
+    this.requests = [[], [], []]
+    this.ctx.storage.kv.delete('town')
+    for (const listener of this.viewers) listener.close()
+    if (this.admin) {
+      this.admin.clear()
+      this.purgeAt = Infinity
+    }
+  }
+
+  async alarm() {
+    if (Date.now() >= this.purgeAt) return this.clearRound()
     this.world?.tick()
     if (this.world) this.schedule()
   }
@@ -149,6 +172,7 @@ export class Square extends DurableObject<Env> {
   }
 
   private notify(listener: Listener) {
+    if (this.admin && !this.admin.authenticated(listener.request)) return listener.close()
     const data = this.state()
     try {
       listener.controller.enqueue(encoder.encode('data: ' + JSON.stringify(data) + '\n\n'))
@@ -166,7 +190,7 @@ export class Square extends DurableObject<Env> {
     let stop: () => void
     const body = new ReadableStream<Uint8Array>({
       start: (controller) => {
-        const listener: Listener = { controller, close: () => stop() }
+        const listener: Listener = { request: req, controller, close: () => stop() }
         const heartbeat = setInterval(() => {
           if (Date.now() >= this.purgeAt || (controller.desiredSize ?? 0) < -3) return stop()
           this.world?.tick()
@@ -200,16 +224,31 @@ export class Square extends DurableObject<Env> {
   async fetch(req: Request) {
     const url = new URL(req.url)
     const path = url.pathname
+    const admin = this.admin
+    if (admin && Date.now() >= this.purgeAt) this.clearRound()
     if (Date.now() >= this.purgeAt) return fail(410)
     this.world?.tick()
+    if (admin && path.startsWith('/api/admin/')) {
+      const result = admin.handle(req, this.world, () => this.clearRound())
+      if (this.purgeAt !== admin.purgeAt && admin.purgeAt !== null) {
+        this.purgeAt = admin.purgeAt
+        this.schedule()
+      }
+      if (result.ok && (path === '/api/admin/logout' || path === '/api/admin/login')) {
+        for (const listener of this.viewers) listener.close()
+      }
+      return result
+    }
+    if (admin && path !== '/mcp' && !admin.authenticated(req)) return fail(401)
     if (path === '/api/live') return this.stream(req)
     if (path === '/api/state') return Response.json(this.state(), { headers: privateHeaders })
     if (path.startsWith('/residents/')) {
       const resident = this.world?.residents.find((r) => path === '/residents/' + r.authority.residentId)
       if (!resident) return fail(404)
-      return Response.redirect(url.origin + '/?live=1&follow=' + resident.slot, 302)
+      return Response.redirect(url.origin + '/?live=1' + (admin ? '&managed=1' : '') + '&follow=' + resident.slot, 302)
     }
-    const slot =
+    const token = admin ? bearer(req) : undefined
+    const slot = admin ? admin.slot(token) :
       req.headers.get('X-Town-Slot') === '0'
         ? 0
         : req.headers.get('X-Town-Slot') === '1'
@@ -240,13 +279,14 @@ export class Square extends DurableObject<Env> {
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(400)
     const tool = body.method === 'tools/call' ? body.params?.name : undefined
-    if (!this.world) {
+    // Managed clients may sync their tool catalog well before the first visit.
+    if (admin && admin.slot(token) !== slot) return fail(401)
+    if (!admin && !this.world) {
       this.connectWorld(new World({ size: this.env.TOWN_TOKEN_C ? 3 : 2 }))
       this.save()
     }
-    const world = this.world!
-    if (!world.residents[slot]) return fail(401)
-    const grant = world.residents[slot].authority
+    if (this.world && !this.world.residents[slot]) return fail(401)
+    const grant = this.world?.residents[slot].authority ?? makeResident(slot, this.purgeAt, scopes).authority
     if (grant.revoked || grant.validUntilMs <= Date.now()) return fail(401)
     if (forbiddenTool(grant, tool)) return fail(403)
     const recent = this.requests[slot].filter((t) => Date.now() - t < 60_000)
@@ -254,13 +294,25 @@ export class Square extends DurableObject<Env> {
     this.requests[slot] = [...recent.slice(-120), Date.now()]
     const { TOWN_WATCH, TOWN_TOKEN_A, TOWN_TOKEN_B, TOWN_TOKEN_C, TOWN_RUN } = this.env
     const secrets = [TOWN_WATCH, TOWN_TOKEN_A, TOWN_TOKEN_B, TOWN_TOKEN_C, TOWN_RUN]
-    if (containsCredential(tool, body.params?.arguments, secrets)) return fail(403)
+    if (containsCredential(tool, body.params?.arguments, secrets) ||
+      /town_(?:res|session|admin)_[A-Za-z0-9_-]{43}/.test(JSON.stringify(body.params?.arguments ?? {})))
+      return fail(403)
     const server = createToolServer({
       version: '0.3.0',
       grant,
       signal: req.signal,
       call: async (name, args, signal) => {
+        // Body reads and SDK dispatch can yield to revocation or a new round.
+        if (admin && admin.slot(token) !== slot) return { ok: false, code: 'VISIT_UNAVAILABLE' }
+        if (!this.world && (!admin || name !== 'enter_town')) return { ok: false, code: 'VISIT_UNAVAILABLE' }
+        const world = this.world ?? new World({ size: 3, expiresAt: this.purgeAt })
         const result = world.call(slot, name, args, signal)
+        // World dispatch commits writes synchronously. Invalid arguments leave no visit.
+        if (!this.world && world.residents[slot].visit) {
+          this.connectWorld(world)
+          this.save()
+          this.broadcast()
+        }
         // Save rate accounting before awaiting a long poll. Writes commit via world.onChange.
         if (name === 'observe' || name === 'wait_for_event' || name === 'read_board') this.save()
         const wait = world.residents[slot].wait

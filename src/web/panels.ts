@@ -12,6 +12,7 @@ function showAgentGuide(contents: HTMLElement) {
   if (location.protocol === 'https:') {
     el('#endpoint-label').textContent = '本站地址如下。'
     el('#endpoint').textContent = location.origin + '/mcp'
+    el('#admin-link').innerHTML = '<a href="/admin/" target="_blank" rel="noreferrer">管理处</a>'
   }
   const tabs = contents.querySelectorAll<HTMLButtonElement>('[aria-controls]')
   for (const tab of tabs) {

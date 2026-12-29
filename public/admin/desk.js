@@ -1,0 +1,192 @@
+const $ = id => document.getElementById(id)
+const labels = { free: '待签发', issued: '已签发', online: '在镇中', left: '已离镇', revoked: '已撤销' }
+const time = ms => new Date(ms).toLocaleString('zh-CN', {
+  month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+})
+let current, busy = false, poll, noticeTimer, receiptTimer
+$('endpoint').textContent = location.origin + '/mcp'
+
+function notice(text) {
+  $('notice').textContent = text
+  clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => $('notice').textContent = '', 5000)
+}
+
+function hideReceipt() {
+  clearTimeout(receiptTimer)
+  $('issued').close()
+  $('token').value = ''
+  $('token').type = 'password'
+  $('reveal').textContent = '显示明文'
+  $('copy-status').textContent = ''
+}
+
+function signedOut(message = '') {
+  current = null
+  hideReceipt()
+  $('confirm').close()
+  $('key').value = ''
+  $('seats').replaceChildren()
+  $('pending').hidden = $('desk').hidden = $('logout').hidden = true
+  $('home').hidden = $('entry').hidden = false
+  $('login-error').textContent = message
+}
+
+function clock() {
+  if (!current) return
+  if (current.round === 'ready') $('clock').textContent = '首位居民入镇后开始计时'
+  else if (current.round === 'ended') $('clock').textContent = '可查看回放或开始新一轮'
+  else {
+    const seconds = Math.max(0, Math.ceil((current.endsAt - Date.now()) / 1000))
+    $('clock').textContent = '剩余 ' + Math.floor(seconds / 60) + ' 分 ' + seconds % 60 + ' 秒'
+  }
+}
+
+function show(data) {
+  $('pending').hidden = $('entry').hidden = $('home').hidden = true
+  $('desk').hidden = $('logout').hidden = false
+  $('round').textContent = { ready: '等待入镇', active: '进行中', ended: '本轮结束' }[data.round]
+  const changed = current?.revision !== data.revision
+  current = data
+  clock()
+  if (!changed) return
+  hideReceipt()
+  $('confirm').close()
+  $('seats').replaceChildren()
+  for (const seat of data.seats) {
+    const row = $('seat').content.firstElementChild.cloneNode(true)
+    row.dataset.state = seat.state
+    row.querySelector('b').textContent = seat.name
+    row.querySelector('small').textContent = ['A 席 · 修理匠', 'B 席 · 花艺师', 'C 席 · 作家'][seat.slot]
+    row.querySelector('.state').textContent = labels[seat.state]
+    if (seat.issuedAt) row.querySelector('.state').title = time(seat.issuedAt) + ' 签发'
+    const issue = row.querySelector('[data-action="issue"]')
+    const revoke = row.querySelector('[data-action="revoke"]')
+    issue.hidden = seat.used || data.round === 'ended'
+    const replace = seat.state === 'issued'
+    issue.textContent = replace ? '重新签发' : '签发凭据'
+    revoke.hidden = !['issued', 'online'].includes(seat.state) || data.round === 'ended'
+    issue.onclick = () => replace
+      ? confirmAction('重新签发给' + seat.name + '？', '旧凭据会立即失效，需更新客户端配置。', 'issue/' + seat.slot)
+      : request('issue/' + seat.slot)
+    revoke.onclick = () => confirmAction('撤销' + seat.name + '的凭据？',
+      seat.used ? '该居民将立即离镇，本轮不能再次入镇。' : '此凭据会立即失效。你仍可以为该席位签发新凭据。',
+      'revoke/' + seat.slot)
+    $('seats').append(row)
+  }
+  $('reset').disabled = !data.purgeAt || data.seats.some(s => s.state === 'online')
+  $('expiry').textContent = !data.purgeAt ? '请选择一个席位签发凭据。' :
+    ($('reset').disabled ? '所有居民离镇后可开新一轮。' : '') + time(data.purgeAt) + ' 自动清理本轮记录。'
+}
+
+function confirmAction(title, effect, action) {
+  $('question').textContent = title
+  $('effect').textContent = effect
+  $('proceed').onclick = () => {
+    $('confirm').close()
+    request(action)
+  }
+  $('confirm').showModal()
+}
+
+async function request(action, silent = false) {
+  if (busy) return
+  // An automatic refresh must never swallow a user's revoke or logout click.
+  poll?.abort()
+  const refresh = silent && current ? new AbortController() : null
+  poll = refresh
+  const login = action === 'login'
+  const headers = {}
+  if (login) {
+    headers.Authorization = 'Bearer ' + $('key').value.trim()
+    $('key').value = ''
+  }
+  if (current) headers['If-Match'] = current.revision
+  busy = !refresh
+  $('desk').inert = busy
+  $('logout').disabled = busy
+  $('login').querySelector('button').disabled = true
+  try {
+    const response = await fetch('/api/admin/' + action, {
+      method: 'POST', headers, redirect: 'error', cache: 'no-store', referrerPolicy: 'same-origin',
+      signal: refresh ? AbortSignal.any([refresh.signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
+    })
+    if (refresh?.signal.aborted) return
+    if (response.status === 401)
+      return signedOut(login ? '管理员密钥不正确。' : current ? '登录已过期，请重新登录。' : '')
+    if (response.status === 503) return signedOut('管理处尚未启用，请联系部署者配置管理员密钥。')
+    if (response.status === 409) {
+      notice('席位状态已变化，请刷新确认后再操作。')
+      return
+    }
+    if (!response.ok) throw Error()
+    if (action === 'logout') return signedOut()
+    const { token, ...status } = await response.json()
+    if (refresh?.signal.aborted) return
+    show(status)
+    if (token) {
+      $('receipt').textContent = status.seats[Number(action.at(-1))].name + '的居民凭据'
+      $('token').value = token
+      $('issued').showModal()
+      receiptTimer = setTimeout(hideReceipt, 120000)
+    } else if (!silent) notice(login ? '已登录管理处' : '已更新本轮状态')
+  } catch {
+    if (refresh?.signal.aborted) return
+    if (!current) signedOut('连接管理处失败，请检查网络后重试。')
+    else notice(action === 'logout' ? '退出失败，请重试。' : '未能确认结果，请刷新状态后重试。')
+  } finally {
+    if (!refresh?.signal.aborted) {
+      busy = false
+      poll = null
+      $('desk').inert = $('logout').disabled = $('login').querySelector('button').disabled = false
+    }
+  }
+}
+
+$('login').onsubmit = event => {
+  event.preventDefault()
+  request('login')
+}
+$('refresh').onclick = () => request('status')
+$('logout').onclick = () => request('logout')
+$('reset').onclick = () => confirmAction('开始新一轮？',
+  '当前管理场次的所有居民凭据都会失效，本轮回放和作品将被清除。此操作无法撤销。', 'round')
+$('cancel').onclick = () => $('confirm').close()
+$('close').onclick = hideReceipt
+$('issued').oncancel = hideReceipt
+$('reveal').onclick = () => {
+  const reveal = $('token').type === 'password'
+  $('token').type = reveal ? 'text' : 'password'
+  $('reveal').textContent = reveal ? '隐藏明文' : '显示明文'
+  if (reveal) $('token').select()
+}
+
+for (const button of document.querySelectorAll('[data-copy]')) {
+  button.onclick = async () => {
+    const source = $(button.dataset.copy)
+    const credential = source === $('token')
+    const feedback = message => {
+      if (credential) $('copy-status').textContent = message
+      else notice(message)
+    }
+    try {
+      await navigator.clipboard.writeText(credential ? source.value : source.textContent)
+      feedback(credential ? '居民凭据已复制。' : '服务地址已复制。')
+    } catch {
+      if (credential) {
+        if (source.type === 'password') $('reveal').click()
+        source.select()
+      } else window.getSelection()?.selectAllChildren(source)
+      feedback('请手动复制选中的内容。')
+    }
+  }
+}
+
+function sync() {
+  if (current && !document.hidden && !$('issued').open && !$('confirm').open) request('status', true)
+}
+setInterval(clock, 1000)
+setInterval(sync, 15000)
+window.addEventListener('pagehide', () => signedOut())
+window.addEventListener('pageshow', event => { if (event.persisted) request('status', true) })
+request('status', true)
