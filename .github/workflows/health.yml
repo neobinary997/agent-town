@@ -1,0 +1,35 @@
+name: Production health
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 2 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-health
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    if: >-
+      github.ref == 'refs/heads/main' && github.repository == 'neobinary997/agent-town'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/health.mjs
+            scripts/cloud-origin.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - run: node scripts/health.mjs
+        env:
+          TOWN_ORIGIN: ${{ secrets.TOWN_ORIGIN }}

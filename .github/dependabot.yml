@@ -1,0 +1,31 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '10:00'
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ['*']
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '10:30'
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 4
+    groups:
+      mcp:
+        patterns: ['@modelcontextprotocol/*', 'zod', 'ajv']
+        update-types: [minor, patch]
+      cloudflare:
+        patterns: ['wrangler', '@cloudflare/*']
+        update-types: [minor, patch]
+      development:
+        dependency-type: development
+        update-types: [minor, patch]
