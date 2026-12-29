@@ -1,0 +1,765 @@
+{
+  "type": "map",
+  "version": "1.10",
+  "tiledversion": "1.11.2",
+  "orientation": "orthogonal",
+  "renderorder": "right-down",
+  "width": 96,
+  "height": 64,
+  "tilewidth": 16,
+  "tileheight": 16,
+  "infinite": false,
+  "tilesets": [],
+  "nextlayerid": 3,
+  "nextobjectid": 47,
+  "layers": [
+    {
+      "id": 1,
+      "name": "场景",
+      "type": "imagelayer",
+      "image": "square.png",
+      "x": 0,
+      "y": 0,
+      "visible": true,
+      "opacity": 1,
+      "locked": true
+    },
+    {
+      "id": 2,
+      "name": "步行路线",
+      "type": "objectgroup",
+      "objects": [
+        {
+          "id": 1,
+          "name": "book",
+          "point": true,
+          "x": 251,
+          "y": 529,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "河湾书屋"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "name": "west",
+          "point": true,
+          "x": 347,
+          "y": 531,
+          "type": "Waypoint"
+        },
+        {
+          "id": 3,
+          "name": "orchard",
+          "point": true,
+          "x": 120,
+          "y": 531,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "苹果园"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "name": "nw",
+          "point": true,
+          "x": 358,
+          "y": 436,
+          "type": "Waypoint"
+        },
+        {
+          "id": 5,
+          "name": "cafe",
+          "point": true,
+          "x": 463,
+          "y": 437,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "甜橙咖啡馆"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "name": "corner",
+          "point": true,
+          "x": 614,
+          "y": 431,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "面包店"
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "name": "clock",
+          "point": true,
+          "x": 781,
+          "y": 419,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "钟楼"
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "name": "elbow",
+          "point": true,
+          "x": 932,
+          "y": 429,
+          "type": "Waypoint"
+        },
+        {
+          "id": 9,
+          "name": "flower",
+          "point": true,
+          "x": 1060,
+          "y": 435,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "花店"
+            }
+          ]
+        },
+        {
+          "id": 10,
+          "name": "ne",
+          "point": true,
+          "x": 1138,
+          "y": 432,
+          "type": "Waypoint"
+        },
+        {
+          "id": 11,
+          "name": "east",
+          "point": true,
+          "x": 1170,
+          "y": 528,
+          "type": "Waypoint"
+        },
+        {
+          "id": 12,
+          "name": "bridge",
+          "point": true,
+          "x": 1291,
+          "y": 518,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "石拱桥"
+            }
+          ]
+        },
+        {
+          "id": 13,
+          "name": "field",
+          "point": true,
+          "x": 1441,
+          "y": 531,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "菜园口"
+            }
+          ]
+        },
+        {
+          "id": 14,
+          "name": "fruit",
+          "point": true,
+          "x": 1094,
+          "y": 607,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "水果摊"
+            }
+          ]
+        },
+        {
+          "id": 15,
+          "name": "se",
+          "point": true,
+          "x": 924,
+          "y": 623,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "东长椅"
+            }
+          ]
+        },
+        {
+          "id": 16,
+          "name": "board",
+          "point": true,
+          "x": 765,
+          "y": 760,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "公告栏"
+            }
+          ]
+        },
+        {
+          "id": 17,
+          "name": "pathE",
+          "point": true,
+          "x": 873,
+          "y": 760,
+          "type": "Waypoint"
+        },
+        {
+          "id": 18,
+          "name": "benchE",
+          "point": true,
+          "x": 870,
+          "y": 711,
+          "type": "Waypoint"
+        },
+        {
+          "id": 19,
+          "name": "turnE",
+          "point": true,
+          "x": 868,
+          "y": 637,
+          "type": "Waypoint"
+        },
+        {
+          "id": 20,
+          "name": "pathW",
+          "point": true,
+          "x": 662,
+          "y": 760,
+          "type": "Waypoint"
+        },
+        {
+          "id": 21,
+          "name": "benchW",
+          "point": true,
+          "x": 665,
+          "y": 715,
+          "type": "Waypoint"
+        },
+        {
+          "id": 22,
+          "name": "turnW",
+          "point": true,
+          "x": 665,
+          "y": 636,
+          "type": "Waypoint"
+        },
+        {
+          "id": 23,
+          "name": "south",
+          "point": true,
+          "x": 766,
+          "y": 903,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "南街"
+            }
+          ]
+        },
+        {
+          "id": 24,
+          "name": "garden",
+          "point": true,
+          "x": 460,
+          "y": 603,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "花坛"
+            }
+          ]
+        },
+        {
+          "id": 25,
+          "name": "sw",
+          "point": true,
+          "x": 614,
+          "y": 620,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "西长椅"
+            }
+          ]
+        },
+        {
+          "id": 26,
+          "name": "fountain",
+          "point": true,
+          "x": 769,
+          "y": 615,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "喷泉边"
+            }
+          ]
+        },
+        {
+          "id": 27,
+          "name": "gw",
+          "point": true,
+          "x": 606,
+          "y": 531,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "西市集"
+            }
+          ]
+        },
+        {
+          "id": 28,
+          "name": "ge",
+          "point": true,
+          "x": 933,
+          "y": 529,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "东市集"
+            }
+          ]
+        },
+        {
+          "id": 29,
+          "name": "gr",
+          "point": true,
+          "x": 354,
+          "y": 596,
+          "type": "Waypoint"
+        },
+        {
+          "id": 30,
+          "name": "gl",
+          "point": true,
+          "x": 1157,
+          "y": 595,
+          "type": "Waypoint"
+        },
+        {
+          "id": 31,
+          "name": "lane",
+          "point": true,
+          "x": 359,
+          "y": 358,
+          "type": "Waypoint"
+        },
+        {
+          "id": 32,
+          "name": "top",
+          "point": true,
+          "x": 358,
+          "y": 232,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "林荫道"
+            }
+          ]
+        },
+        {
+          "id": 33,
+          "name": "rose",
+          "point": true,
+          "x": 1044,
+          "y": 759,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "玫瑰园"
+            }
+          ]
+        },
+        {
+          "id": 34,
+          "name": "bend",
+          "point": true,
+          "x": 1146,
+          "y": 709,
+          "type": "Waypoint"
+        },
+        {
+          "id": 35,
+          "name": "almond",
+          "point": true,
+          "x": 1112,
+          "y": 749,
+          "type": "Waypoint"
+        },
+        {
+          "id": 36,
+          "name": "inlet",
+          "point": true,
+          "x": 1000,
+          "y": 756,
+          "type": "Waypoint"
+        },
+        {
+          "id": 37,
+          "name": "gardenE",
+          "point": true,
+          "x": 947,
+          "y": 755,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "花径"
+            }
+          ]
+        },
+        {
+          "id": 38,
+          "name": "orchard book west nw cafe corner clock elbow flower ne east bridge field",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 120,
+              "y": 531
+            },
+            {
+              "x": 251,
+              "y": 529
+            },
+            {
+              "x": 347,
+              "y": 531
+            },
+            {
+              "x": 358,
+              "y": 436
+            },
+            {
+              "x": 463,
+              "y": 437
+            },
+            {
+              "x": 614,
+              "y": 431
+            },
+            {
+              "x": 781,
+              "y": 419
+            },
+            {
+              "x": 932,
+              "y": 429
+            },
+            {
+              "x": 1060,
+              "y": 435
+            },
+            {
+              "x": 1138,
+              "y": 432
+            },
+            {
+              "x": 1170,
+              "y": 528
+            },
+            {
+              "x": 1291,
+              "y": 518
+            },
+            {
+              "x": 1441,
+              "y": 531
+            }
+          ]
+        },
+        {
+          "id": 39,
+          "name": "nw lane top",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 358,
+              "y": 436
+            },
+            {
+              "x": 359,
+              "y": 358
+            },
+            {
+              "x": 358,
+              "y": 232
+            }
+          ]
+        },
+        {
+          "id": 40,
+          "name": "west gr garden sw fountain se fruit gl east",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 347,
+              "y": 531
+            },
+            {
+              "x": 354,
+              "y": 596
+            },
+            {
+              "x": 460,
+              "y": 603
+            },
+            {
+              "x": 614,
+              "y": 620
+            },
+            {
+              "x": 769,
+              "y": 615
+            },
+            {
+              "x": 924,
+              "y": 623
+            },
+            {
+              "x": 1094,
+              "y": 607
+            },
+            {
+              "x": 1157,
+              "y": 595
+            },
+            {
+              "x": 1170,
+              "y": 528
+            }
+          ]
+        },
+        {
+          "id": 41,
+          "name": "corner gw sw",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 614,
+              "y": 431
+            },
+            {
+              "x": 606,
+              "y": 531
+            },
+            {
+              "x": 614,
+              "y": 620
+            }
+          ]
+        },
+        {
+          "id": 42,
+          "name": "elbow ge se",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 932,
+              "y": 429
+            },
+            {
+              "x": 933,
+              "y": 529
+            },
+            {
+              "x": 924,
+              "y": 623
+            }
+          ]
+        },
+        {
+          "id": 43,
+          "name": "sw turnW benchW pathW board pathE benchE turnE se",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 614,
+              "y": 620
+            },
+            {
+              "x": 665,
+              "y": 636
+            },
+            {
+              "x": 665,
+              "y": 715
+            },
+            {
+              "x": 662,
+              "y": 760
+            },
+            {
+              "x": 765,
+              "y": 760
+            },
+            {
+              "x": 873,
+              "y": 760
+            },
+            {
+              "x": 870,
+              "y": 711
+            },
+            {
+              "x": 868,
+              "y": 637
+            },
+            {
+              "x": 924,
+              "y": 623
+            }
+          ]
+        },
+        {
+          "id": 44,
+          "name": "board south",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 765,
+              "y": 760
+            },
+            {
+              "x": 766,
+              "y": 903
+            }
+          ]
+        },
+        {
+          "id": 45,
+          "name": "gl bend almond rose inlet gardenE pathE",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 1157,
+              "y": 595
+            },
+            {
+              "x": 1146,
+              "y": 709
+            },
+            {
+              "x": 1112,
+              "y": 749
+            },
+            {
+              "x": 1044,
+              "y": 759
+            },
+            {
+              "x": 1000,
+              "y": 756
+            },
+            {
+              "x": 947,
+              "y": 755
+            },
+            {
+              "x": 873,
+              "y": 760
+            }
+          ]
+        },
+        {
+          "id": 46,
+          "name": "turnW fountain turnE",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 665,
+              "y": 636
+            },
+            {
+              "x": 769,
+              "y": 615
+            },
+            {
+              "x": 868,
+              "y": 637
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 0,
+      "visible": true,
+      "opacity": 1,
+      "draworder": "topdown"
+    }
+  ]
+}

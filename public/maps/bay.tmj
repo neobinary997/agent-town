@@ -1,0 +1,157 @@
+{
+  "type": "map",
+  "version": "1.10",
+  "tiledversion": "1.11.2",
+  "orientation": "orthogonal",
+  "renderorder": "right-down",
+  "width": 96,
+  "height": 64,
+  "tilewidth": 16,
+  "tileheight": 16,
+  "infinite": false,
+  "tilesets": [],
+  "nextlayerid": 3,
+  "nextobjectid": 8,
+  "layers": [
+    {
+      "id": 1,
+      "name": "场景",
+      "type": "imagelayer",
+      "image": "bay.png",
+      "x": 0,
+      "y": 0,
+      "visible": true,
+      "opacity": 1,
+      "locked": true
+    },
+    {
+      "id": 2,
+      "name": "步行路线",
+      "type": "objectgroup",
+      "objects": [
+        {
+          "id": 1,
+          "name": "north",
+          "point": true,
+          "x": 763,
+          "y": 82,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "海湾小径"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "name": "west",
+          "point": true,
+          "x": 86,
+          "y": 448,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "沿海步道"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "name": "post",
+          "point": true,
+          "x": 388,
+          "y": 446,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "海湾邮局"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "name": "cross",
+          "point": true,
+          "x": 759,
+          "y": 446,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "椰林路口"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "name": "beach",
+          "point": true,
+          "x": 759,
+          "y": 586,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "贝壳沙滩"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "name": "west post cross",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 86,
+              "y": 448
+            },
+            {
+              "x": 388,
+              "y": 446
+            },
+            {
+              "x": 759,
+              "y": 446
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "name": "north cross beach",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 763,
+              "y": 82
+            },
+            {
+              "x": 759,
+              "y": 446
+            },
+            {
+              "x": 759,
+              "y": 586
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 0,
+      "visible": true,
+      "opacity": 1,
+      "draworder": "topdown"
+    }
+  ]
+}

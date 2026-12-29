@@ -1,0 +1,264 @@
+{
+  "type": "map",
+  "version": "1.10",
+  "tiledversion": "1.11.2",
+  "orientation": "orthogonal",
+  "renderorder": "right-down",
+  "width": 96,
+  "height": 64,
+  "tilewidth": 16,
+  "tileheight": 16,
+  "infinite": false,
+  "tilesets": [],
+  "nextlayerid": 3,
+  "nextobjectid": 14,
+  "layers": [
+    {
+      "id": 1,
+      "name": "场景",
+      "type": "imagelayer",
+      "image": "harbor.png",
+      "x": 0,
+      "y": 0,
+      "visible": true,
+      "opacity": 1,
+      "locked": true
+    },
+    {
+      "id": 2,
+      "name": "步行路线",
+      "type": "objectgroup",
+      "objects": [
+        {
+          "id": 1,
+          "name": "light",
+          "point": true,
+          "x": 206,
+          "y": 558,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "灯塔下"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "name": "west",
+          "point": true,
+          "x": 271,
+          "y": 506,
+          "type": "Waypoint"
+        },
+        {
+          "id": 3,
+          "name": "cafe",
+          "point": true,
+          "x": 373,
+          "y": 506,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "海风茶座"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "name": "fish",
+          "point": true,
+          "x": 573,
+          "y": 506,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "鱼市"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "name": "cross",
+          "point": true,
+          "x": 768,
+          "y": 509,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "海港大道"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "name": "bench",
+          "point": true,
+          "x": 976,
+          "y": 506,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "观海长椅"
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "name": "booth",
+          "point": true,
+          "x": 1080,
+          "y": 507,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "渔具铺"
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "name": "ship",
+          "point": true,
+          "x": 1295,
+          "y": 511,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "造船厂"
+            }
+          ]
+        },
+        {
+          "id": 9,
+          "name": "pier",
+          "point": true,
+          "x": 768,
+          "y": 710,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "木栈桥"
+            }
+          ]
+        },
+        {
+          "id": 10,
+          "name": "boat",
+          "point": true,
+          "x": 770,
+          "y": 872,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "帆船码头"
+            }
+          ]
+        },
+        {
+          "id": 11,
+          "name": "north",
+          "point": true,
+          "x": 769,
+          "y": 306,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "灯笼街"
+            }
+          ]
+        },
+        {
+          "id": 12,
+          "name": "light west cafe fish cross bench booth ship",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 206,
+              "y": 558
+            },
+            {
+              "x": 271,
+              "y": 506
+            },
+            {
+              "x": 373,
+              "y": 506
+            },
+            {
+              "x": 573,
+              "y": 506
+            },
+            {
+              "x": 768,
+              "y": 509
+            },
+            {
+              "x": 976,
+              "y": 506
+            },
+            {
+              "x": 1080,
+              "y": 507
+            },
+            {
+              "x": 1295,
+              "y": 511
+            }
+          ]
+        },
+        {
+          "id": 13,
+          "name": "north cross pier boat",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 769,
+              "y": 306
+            },
+            {
+              "x": 768,
+              "y": 509
+            },
+            {
+              "x": 768,
+              "y": 710
+            },
+            {
+              "x": 770,
+              "y": 872
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 0,
+      "visible": true,
+      "opacity": 1,
+      "draworder": "topdown"
+    }
+  ]
+}

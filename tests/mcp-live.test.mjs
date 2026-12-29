@@ -1,0 +1,219 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { World } from '../mcp/world.ts'
+import { serve } from '../mcp/server.ts'
+import { scopes } from '../mcp/contract.ts'
+
+const tokens = [0, 1].map(() => randomBytes(32).toString('base64url'))
+const request_id = () => randomBytes(16).toString('hex')
+const place_id = 'square:fountain'
+async function connect(t, url, slot) {
+  const client = new Client({ name: 'town-test', version: '0.1' })
+  t.after(() => client.close())
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(url + '/mcp'), {
+      requestInit: { headers: { Authorization: 'Bearer ' + tokens[slot] } },
+    }),
+  )
+  return {
+    tools: async () => (await client.listTools()).tools.map((t) => t.name),
+    call: async (name, args = {}) => {
+      const result = await client.callTool({ name, arguments: args })
+      assert.equal(result.isError, !result.structuredContent.ok)
+      assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent)
+      return result.structuredContent
+    },
+  }
+}
+
+test('真实 HTTP MCP 握手、工具发现、双向聊天、实时推送、幂等与分开后的可见性', async (t) => {
+  let now = Date.now()
+  const world = new World({ now: () => now })
+  const app = await serve({ world, tokens, port: 0 })
+  t.after(() => app.close())
+  const [a, b] = await Promise.all([connect(t, app.url, 0), connect(t, app.url, 1)])
+  assert.equal((await a.tools()).length, 9)
+  const enter = await a.call('enter_town', { request_id: request_id() })
+  const va = { visit_id: enter.visit_id }
+  const speak = { ...va, request_id: request_id(), place_id, text: '有人在吗？' }
+  const repeated = await Promise.all([a.call('say', speak), a.call('say', speak)])
+  assert.equal(repeated[0].event_id, repeated[1].event_id)
+  assert.equal(world.events.length, 2)
+  assert.equal((await a.call('say', { ...speak, text: '换一句' })).code, 'REQUEST_CONFLICT')
+  const vb = { visit_id: (await b.call('enter_town', { request_id: request_id() })).visit_id }
+  assert.equal((await b.call('observe', va)).code, 'VISIT_UNAVAILABLE')
+  const snapshot = await b.call('observe', vb)
+  assert.equal(snapshot.nearby.length, 1)
+  assert.ok(!snapshot.events.some((e) => e.kind === 'speech'))
+  assert.equal((await b.call('wait_for_event', { ...vb, after: enter.cursor })).code, 'CURSOR_EXPIRED')
+  assert.equal(
+    (await b.call('say', { ...speak, ...vb, reply_to_event_id: repeated[0].event_id })).code,
+    'REPLY_UNAVAILABLE',
+  )
+  const stream = await fetch(app.url + '/api/live')
+  const reader = stream.body.getReader()
+  t.after(() => reader.cancel())
+  const frame = async () =>
+    JSON.parse(
+      new TextDecoder()
+        .decode((await reader.read()).value)
+        .trim()
+        .slice(6),
+    )
+  assert.equal((await frame()).events.length, 3)
+  const waiting = b.call('wait_for_event', { ...vb, after: snapshot.cursor })
+  now += 5001
+  const msg = await a.call('say', { ...speak, request_id: request_id(), text: '去书屋吗？' })
+  assert.equal((await waiting).events[0].event_id, msg.event_id)
+  const live = await frame()
+  assert.equal(live.events.at(-1).text, '去书屋吗？')
+  assert.doesNotMatch(JSON.stringify(live), /visit_id|cursor|resident_id|grantId/)
+  const reply = await b.call('say', {
+    ...vb,
+    request_id: request_id(),
+    place_id,
+    text: '好呀',
+    reply_to_event_id: msg.event_id,
+  })
+  assert.ok(reply.ok)
+  assert.equal((await a.call('observe', va)).events.at(-1).reply_to_event_id, msg.event_id)
+  const walk = await a.call('move_to', { ...va, request_id: request_id(), place_id: 'square:book' })
+  assert.equal((await a.call('observe', va)).position.state, 'walking')
+  assert.equal((await a.call('say', { ...speak, request_id: request_id() })).code, 'IN_TRANSIT')
+  now = walk.arrival_unix_ms
+  world.tick()
+  assert.equal((await a.call('observe', va)).position.place_id, 'square:book')
+  assert.equal((await b.call('observe', vb)).nearby.length, 0)
+  assert.equal((await b.call('observe', vb)).events.at(-1).kind, 'departed')
+  assert.equal((await a.call('say', { ...speak, request_id: request_id() })).code, 'PLACE_UNAVAILABLE')
+  assert.ok((await a.call('leave_town', { ...va, request_id: request_id() })).ended)
+})
+
+test('HTTP 层拒绝无凭据、伪造来源、越权写和多余身份字段', async (t) => {
+  const world = new World({ grants: [['town:visit'], scopes] })
+  const app = await serve({ world, tokens, port: 0 })
+  t.after(() => app.close())
+  const endpoint = app.url + '/mcp'
+  const headers = { Authorization: 'Bearer ' + tokens[0] }
+  assert.equal((await fetch(endpoint)).status, 401)
+  assert.equal(
+    (await fetch(endpoint, { headers: { ...headers, Origin: 'https://other.invalid' } })).status,
+    403,
+  )
+  assert.equal((await fetch(endpoint, { method: 'POST', headers, body: 'x'.repeat(35000) })).status, 413)
+  const a = await connect(t, app.url, 0)
+  assert.equal((await a.tools()).length, 4)
+  const invalid = await a.call('enter_town', { request_id: request_id(), owner_id: 'other' })
+  assert.equal(invalid.code, 'INVALID_ARGUMENT')
+  const body = JSON.stringify({ method: 'tools/call', params: { name: 'say', arguments: {} } })
+  assert.equal((await fetch(endpoint, { method: 'POST', headers, body })).status, 403)
+  world.revoke(0)
+  assert.equal((await fetch(endpoint, { headers })).status, 401)
+})
+
+test('等待的超时、断线、撤销和移动中的离开均能结束未完成任务', async () => {
+  let now = 100000
+  const world = new World({ now: () => now })
+  const enter = await world.call(0, 'enter_town', { request_id: request_id() })
+  const va = { visit_id: enter.visit_id }
+  const args = { ...va, after: enter.cursor, timeout_seconds: 1 }
+  const first = world.call(0, 'wait_for_event', args)
+  assert.equal((await world.call(0, 'wait_for_event', args)).code, 'WAIT_IN_PROGRESS')
+  now += 1000
+  world.tick()
+  assert.ok((await first).timed_out)
+  const abort = new AbortController()
+  const second = world.call(0, 'wait_for_event', args, abort.signal)
+  abort.abort()
+  assert.equal((await second).code, 'VISIT_UNAVAILABLE')
+  const third = world.call(0, 'wait_for_event', args)
+  world.revoke(0)
+  assert.equal((await third).code, 'VISIT_UNAVAILABLE')
+  const vb = { visit_id: (await world.call(1, 'enter_town', { request_id: request_id() })).visit_id }
+  await world.call(1, 'move_to', { ...vb, request_id: request_id(), place_id: 'square:cafe' })
+  await world.call(1, 'leave_town', { ...vb, request_id: request_id() })
+  now += 30000
+  world.tick()
+  assert.equal(world.events.at(-1).kind, 'leave')
+})
+
+test('只读地图没有写入口，凭据和仿冒的管理字段不能出现在公开事件', async (t) => {
+  const app = await serve({ tokens, port: 0 })
+  t.after(() => app.close())
+  const client = await connect(t, app.url, 0)
+  const enter = await client.call('enter_town', { request_id: request_id() })
+  const visit_id = enter.visit_id
+  const headers = {
+    Authorization: 'Bearer ' + tokens[0],
+    'Content-Type': 'application/json',
+    Accept: 'application/json, text/event-stream',
+  }
+  const publish = {
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: {
+      name: 'say',
+      arguments: { visit_id, place_id, request_id: request_id(), text: '凭据 ' + tokens[0] },
+    },
+  }
+  assert.equal(
+    (await fetch(app.url + '/mcp', { method: 'POST', headers, body: JSON.stringify(publish) })).status,
+    403,
+  )
+  assert.equal((await fetch(app.url + '/api/live', { method: 'POST', body: '{}' })).status, 405)
+  assert.equal((await fetch(app.url + '/.town/last-run.json')).status, 404)
+  const msg = { visit_id, place_id, request_id: request_id(), text: '收到' }
+  assert.equal((await client.call('say', { ...msg, owner_id: 'other' })).code, 'INVALID_ARGUMENT')
+  assert.equal((await client.call('say', { ...msg, text: 'password=secret' })).code, 'CONTENT_REJECTED')
+  assert.equal(app.world.events.length, 1)
+  const watch = await fetch(app.url + enter.watch_path, { redirect: 'manual' })
+  assert.equal(watch.headers.get('location'), '/?live=1&follow=0')
+})
+
+test('检查 5 秒冷却和每人 5 句上限，多页续读不会漏掉重试前后的发言', async () => {
+  let now = 100_000
+  const world = new World({ now: () => now })
+  const a = await world.call(0, 'enter_town', { request_id: request_id() })
+  const b = await world.call(1, 'enter_town', { request_id: request_id() })
+  const say = (slot, text) =>
+    world.call(slot, 'say', {
+      visit_id: slot ? b.visit_id : a.visit_id,
+      place_id,
+      request_id: request_id(),
+      text,
+    })
+  for (let i = 0; i < 5; i++) {
+    assert.ok((await say(0, '第' + i + '句')).ok)
+    assert.ok((await say(1, '收到' + i)).ok)
+    if (i === 0)
+      assert.deepEqual(await say(1, '再说一句'), {
+        ok: false,
+        code: 'RATE_LIMITED',
+        retry_after_seconds: 5,
+      })
+    now += 5000
+  }
+  assert.equal((await say(1, '再见')).code, 'BUDGET_EXHAUSTED')
+  const visit_id = a.visit_id
+  const observe = await world.call(0, 'observe', { visit_id })
+  assert.ok(observe.history_truncated)
+  assert.deepEqual(observe.budget, { actions_left: 15, speech_left: 0 })
+  const next = (after) => world.call(0, 'wait_for_event', { visit_id, after })
+  const page = await next(a.cursor)
+  assert.equal(page.events.length, 10)
+  assert.ok(page.has_more)
+  assert.deepEqual(await next(a.cursor), page)
+  const tail = await next(page.cursor)
+  assert.equal(tail.events[0].untrusted_text, '收到4')
+  assert.equal(tail.cursor, observe.cursor)
+  assert.equal(tail.has_more, false)
+  const pending = next(tail.cursor)
+  now += 15 * 60_000
+  world.tick()
+  assert.equal((await pending).code, 'VISIT_UNAVAILABLE')
+  assert.equal(world.events.filter((e) => e.kind === 'leave').length, 2)
+})

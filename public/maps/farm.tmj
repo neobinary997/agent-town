@@ -1,0 +1,296 @@
+{
+  "type": "map",
+  "version": "1.10",
+  "tiledversion": "1.11.2",
+  "orientation": "orthogonal",
+  "renderorder": "right-down",
+  "width": 96,
+  "height": 64,
+  "tilewidth": 16,
+  "tileheight": 16,
+  "infinite": false,
+  "tilesets": [],
+  "nextlayerid": 3,
+  "nextobjectid": 16,
+  "layers": [
+    {
+      "id": 1,
+      "name": "场景",
+      "type": "imagelayer",
+      "image": "farm.png",
+      "x": 0,
+      "y": 0,
+      "visible": true,
+      "opacity": 1,
+      "locked": true
+    },
+    {
+      "id": 2,
+      "name": "步行路线",
+      "type": "objectgroup",
+      "objects": [
+        {
+          "id": 1,
+          "name": "mill",
+          "point": true,
+          "x": 221,
+          "y": 371,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "风车磨坊"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "name": "hill",
+          "point": true,
+          "x": 279,
+          "y": 412,
+          "type": "Waypoint"
+        },
+        {
+          "id": 3,
+          "name": "road",
+          "point": true,
+          "x": 298,
+          "y": 519,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "风车小径"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "name": "west",
+          "point": true,
+          "x": 156,
+          "y": 519,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "向日葵田"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "name": "seed",
+          "point": true,
+          "x": 504,
+          "y": 517,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "蔬果店"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "name": "cross",
+          "point": true,
+          "x": 767,
+          "y": 525,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "田间路口"
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "name": "north",
+          "point": true,
+          "x": 768,
+          "y": 292,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "玉米田"
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "name": "south",
+          "point": true,
+          "x": 767,
+          "y": 736,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "南瓜田边"
+            }
+          ]
+        },
+        {
+          "id": 9,
+          "name": "pond",
+          "point": true,
+          "x": 767,
+          "y": 880,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "鸭池边"
+            }
+          ]
+        },
+        {
+          "id": 10,
+          "name": "apple",
+          "point": true,
+          "x": 1031,
+          "y": 519,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "苹果树下"
+            }
+          ]
+        },
+        {
+          "id": 11,
+          "name": "sheep",
+          "point": true,
+          "x": 1270,
+          "y": 519,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "羊圈"
+            }
+          ]
+        },
+        {
+          "id": 12,
+          "name": "gate",
+          "point": true,
+          "x": 1374,
+          "y": 519,
+          "type": "Waypoint",
+          "properties": [
+            {
+              "name": "place",
+              "type": "string",
+              "value": "牧场门口"
+            }
+          ]
+        },
+        {
+          "id": 13,
+          "name": "mill hill road",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 221,
+              "y": 371
+            },
+            {
+              "x": 279,
+              "y": 412
+            },
+            {
+              "x": 298,
+              "y": 519
+            }
+          ]
+        },
+        {
+          "id": 14,
+          "name": "west road seed cross apple sheep gate",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 156,
+              "y": 519
+            },
+            {
+              "x": 298,
+              "y": 519
+            },
+            {
+              "x": 504,
+              "y": 517
+            },
+            {
+              "x": 767,
+              "y": 525
+            },
+            {
+              "x": 1031,
+              "y": 519
+            },
+            {
+              "x": 1270,
+              "y": 519
+            },
+            {
+              "x": 1374,
+              "y": 519
+            }
+          ]
+        },
+        {
+          "id": 15,
+          "name": "north cross south pond",
+          "type": "Lane",
+          "x": 0,
+          "y": 0,
+          "polyline": [
+            {
+              "x": 768,
+              "y": 292
+            },
+            {
+              "x": 767,
+              "y": 525
+            },
+            {
+              "x": 767,
+              "y": 736
+            },
+            {
+              "x": 767,
+              "y": 880
+            }
+          ]
+        }
+      ],
+      "x": 0,
+      "y": 0,
+      "visible": true,
+      "opacity": 1,
+      "draworder": "topdown"
+    }
+  ]
+}

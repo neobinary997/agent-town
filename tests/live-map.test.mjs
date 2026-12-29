@@ -1,0 +1,184 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { Streets } from '../src/simulation.ts'
+import { LiveTown } from '../src/live.ts'
+import { WorldStreets } from '../src/geography.ts'
+
+const streets = new Streets(JSON.parse(readFileSync(new URL('../public/maps/square.tmj', import.meta.url))))
+const world = new WorldStreets(
+  Object.fromEntries(
+    ['square', 'farm', 'harbor', 'bay'].map((area) => [
+      area,
+      JSON.parse(readFileSync(new URL('../public/maps/' + area + '.tmj', import.meta.url))),
+    ]),
+  ),
+)
+const start = 1800000000000
+const event = (id, offset, slot, kind, extra = {}) => ({
+  id,
+  ts: start + offset,
+  slot,
+  name: slot ? '小夏' : '阿木',
+  kind,
+  place: 'fountain',
+  ...extra,
+})
+const events = [
+  event(1, 0, 0, 'enter'),
+  event(2, 100, 1, 'enter'),
+  event(3, 200, 0, 'say', { text: '一起去书屋吗？' }),
+  event(4, 4000, 1, 'say', { text: '好啊，走吧！' }),
+  event(5, 5000, 0, 'move', { from: 'fountain', place: 'book', arrival: start + 15000 }),
+  event(6, 15000, 0, 'arrive', { place: 'book' }),
+  event(7, 65000, 0, 'leave', { place: 'book' }),
+  event(8, 66000, 1, 'leave'),
+]
+function snapshot(count, offset) {
+  return { now: start + offset, events: events.slice(0, count) }
+}
+
+test('快照重连不重复发言，角色同地分开站，离开后只显示在场居民', () => {
+  const live = new LiveTown(streets)
+  live.receive(snapshot(3, 300))
+  live.receive(snapshot(3, 400))
+  assert.equal(live.entries.length, 3)
+  assert.equal(live.actors[0].line, events[2].text)
+  assert.ok(live.actors[1].x - live.actors[0].x > 50)
+  live.receive(snapshot(4, 4000))
+  assert.equal(live.actors[0].line, '')
+  assert.equal(live.actors[1].line, events[3].text)
+  live.receive(snapshot(7, 65000))
+  assert.deepEqual(
+    live.actors.map((a) => a.index),
+    [1],
+  )
+  live.receive(snapshot(8, 66000))
+  assert.equal(live.actors.length, 0)
+  assert.equal(live.canReplay, true)
+  live.receive({ now: start + 70000, events: [] })
+  assert.equal(live.entries.length, 0)
+})
+
+test('半途加入直播时恢复路网上的位置，后续抵达事件才结束移动', () => {
+  const live = new LiveTown(streets)
+  live.receive(snapshot(5, 10000))
+  const actor = live.actors[0]
+  assert.ok(actor.moving)
+  assert.ok(actor.x < streets.get('fountain').x && actor.x > streets.get('book').x)
+  const before = actor.step
+  live.tick(1)
+  assert.ok(actor.step > before)
+  live.receive(snapshot(6, 15000))
+  assert.equal(actor.moving, false)
+  assert.equal(actor.x, streets.get('book').x - 37)
+})
+
+test('回放按先后显示发言和行动，压缩长时间等待，接收新快照后可返回直播', () => {
+  const live = new LiveTown(streets)
+  live.receive(snapshot(7, 65000))
+  live.replay()
+  assert.deepEqual(
+    live.entries.map((e) => e.id),
+    [1],
+  )
+  live.tick(1)
+  assert.equal(live.actors[0].line, events[2].text)
+  live.receive(snapshot(8, 66000))
+  live.tick(3.5)
+  assert.equal(live.actors[1].line, events[3].text)
+  live.tick(4)
+  assert.ok(live.actors[0].moving)
+  live.tick(6)
+  assert.equal(live.replaying, true)
+  assert.equal(live.entries[0].id, 7)
+  live.resume()
+  assert.equal(live.actors.length, 0)
+  assert.equal(live.entries[0].id, 8)
+  live.replay()
+  live.tick(30)
+  assert.equal(live.replaying, false)
+  assert.equal(live.entries[0].id, 8)
+})
+
+test('异常事件不会破坏已显示的地图，回放时断流重连可接收新一轮互动', () => {
+  const live = new LiveTown(streets)
+  live.receive(snapshot(3, 300))
+  assert.throws(() => live.receive({ now: start, events: [{ ...events[0], place: 'unknown' }] }))
+  assert.equal(live.actors.length, 2)
+  live.replay()
+  live.receive({ now: start + 9000, events: [] })
+  live.tick(1)
+  assert.equal(live.actors[0].line, events[2].text)
+  live.resume()
+  assert.equal(live.actors.length, 0)
+})
+
+test('两个跨区路口能双向通行，半途重连保持同一条路和所在区域', () => {
+  for (const [end, exit, entrance, edge, boundary] of [
+    ['farm:mill', 'field', 'farm:west', 'x', 1536],
+    ['harbor:pier', 'south', 'harbor:north', 'y', 1024],
+  ]) {
+    const route = world.path('fountain', end).map((n) => n.name)
+    assert.equal(route[route.indexOf(exit) + 1], entrance)
+    assert.deepEqual(
+      world.path(end, 'fountain').map((n) => n.name),
+      route.reverse(),
+    )
+    const events = [
+      event(1, 0, 2, 'enter'),
+      event(2, 1000, 2, 'move', { from: 'fountain', place: end, arrival: start + 21000 }),
+    ]
+    const live = new LiveTown(world)
+    live.receive({ now: start + 1000, events })
+    const actor = live.actors[0]
+    let previous = actor[edge]
+    let crossed = false
+    for (let i = 0; i < 200; i++) {
+      live.tick(0.1)
+      assert.ok(Math.abs(actor[edge] - previous) < 20)
+      if (actor[edge] >= boundary) {
+        assert.equal(actor.area, end.split(':')[0])
+        if (!crossed) {
+          const joined = new LiveTown(world)
+          joined.receive({ now: start + 1100 + 100 * i, events })
+          assert.deepEqual(joined.actors[0], actor)
+          crossed = true
+        }
+      }
+      previous = actor[edge]
+    }
+    assert.ok(crossed)
+  }
+})
+
+test('三位居民分开站，回放中的公告与续写只在对应时刻出现', () => {
+  const live = new LiveTown(world)
+  const events = [
+    event(1, 0, 0, 'enter'),
+    event(2, 100, 1, 'enter'),
+    event(3, 200, 2, 'enter', { name: '墨墨' }),
+    event(4, 6000, 0, 'notice', { notice_id: 'n1', title: '海风', text: '潮水慢慢退去。' }),
+    event(5, 12000, 2, 'line', { notice_id: 'n1', text: '留下一枚贝壳。' }),
+  ]
+  live.receive({ now: start + 13000, events })
+  assert.equal(new Set(live.actors.map((a) => a.x)).size, 3)
+  assert.deepEqual(live.visibleEvents, events)
+  live.replay()
+  live.tick(1)
+  assert.deepEqual(live.visibleEvents, events.slice(0, 3))
+  live.tick(1.5)
+  assert.deepEqual(live.visibleEvents, events.slice(0, 4))
+  live.tick(1.5)
+  assert.deepEqual(live.visibleEvents, events)
+})
+
+test('东南海湾形成环路，鸭池往返造船厂经过海湾邮局，无需折返广场', () => {
+  const path = world.path('farm:pond', 'harbor:ship').map((n) => n.name)
+  assert.ok(path.includes('bay:post'))
+  assert.ok(!path.includes('fountain'))
+  assert.deepEqual(
+    world.path('harbor:ship', 'farm:pond').map((n) => n.name),
+    path.reverse(),
+  )
+})
