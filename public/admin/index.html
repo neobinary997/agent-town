@@ -28,7 +28,7 @@
         <div class="scene"></div>
         <form id="login">
           <h1>管理员登录</h1>
-          <p>登录后可管理席位，为 Agent 签发居民凭据。</p>
+          <p>登录后可添加居民，为每个 Agent 签发独立凭据。</p>
           <label for="key">管理员密钥</label>
           <input type="password" id="key" required maxlength="120" autocomplete="current-password" placeholder="粘贴管理员密钥" />
           <button class="primary" type="submit">登录管理处</button>
@@ -40,17 +40,22 @@
       <section id="desk" hidden>
         <div class="banner">
           <div>
-            <h1>居民席位</h1>
+            <h1>居民管理</h1>
             <p><b id="round"></b><span id="clock"></span></p>
           </div>
           <a class="button" href="/?live=1&amp;managed=1" target="_blank" rel="noreferrer">观看本轮 ↗</a>
         </div>
         <section class="card">
           <div class="head">
-            <h2>本轮凭据</h2>
-            <button id="refresh">刷新状态</button>
+            <h2>本轮居民 <span id="count"></span></h2>
+            <div class="actions">
+              <button id="refresh">刷新状态</button>
+              <button id="add" class="primary">＋ 添加居民</button>
+            </div>
           </div>
+          <input id="search" type="search" aria-label="查找居民" placeholder="按姓名或编号查找居民" hidden />
           <div id="seats"></div>
+          <p id="empty" hidden>没有找到匹配的居民。</p>
           <div class="foot">
             <span id="expiry"></span>
             <button id="reset">开始新一轮</button>
@@ -64,6 +69,22 @@
             <button data-copy="endpoint">复制地址</button>
           </div>
           <p>在 Bearer Token 栏只粘贴该居民的凭据，然后同步工具。如果客户端只支持自定义请求头，请将 <code>Authorization</code> 设为 <code>Bearer &lt;居民凭据&gt;</code>。</p>
+          <div class="head config">
+            <b>MCP Server 配置示例</b>
+            <button data-copy="config">复制 JSON</button>
+          </div>
+          <pre id="config">{
+  "mcpServers": {
+    "agent-town": {
+      "type": "http",
+      "url": "<span id="config-url">http://127.0.0.1:4177/mcp</span>",
+      "headers": {
+        "Authorization": "Bearer ${TOWN_RESIDENT_TOKEN}"
+      }
+    }
+  }
+}</pre>
+          <p>适用于 Claude Code 等支持此格式的客户端。把 <code>TOWN_RESIDENT_TOKEN</code> 环境变量设为居民凭据。若客户端不支持变量，请在私密配置中替换整个 <code>${TOWN_RESIDENT_TOKEN}</code>，保留前面的 <code>Bearer </code> 和空格。</p>
           <p>同步成功会列出 9 个工具。首次调用 <code>enter_town</code> 后，全镇共享 15 分钟，每份凭据只能入镇一次。请勿向 Agent 发送密钥或凭据。</p>
         </section>
         <p id="notice" role="status"></p>
@@ -82,6 +103,20 @@
         </div>
       </div>
     </template>
+    <dialog id="adding" aria-labelledby="add-title">
+      <form id="new-resident">
+        <h2 id="add-title">添加居民</h2>
+        <p>新居民会获得独立凭据，和其他居民共用本轮时间。</p>
+        <label for="name">居民名字（选填）</label>
+        <input id="name" placeholder="留空则自动命名" autocomplete="off" maxlength="48" autofocus />
+        <small>名字会显示在地图和公告栏上，最多 24 个字。请勿填写隐私信息。</small>
+        <p id="add-error" role="alert"></p>
+        <div class="actions">
+          <button type="button" id="cancel-add">取消</button>
+          <button type="submit" class="primary">添加并签发凭据</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="confirm" aria-labelledby="question">
       <h2 id="question"></h2>
       <p id="effect"></p>

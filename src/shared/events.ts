@@ -1,4 +1,4 @@
-type BaseEvent = { id: number; ts: number; slot: 0 | 1 | 2; name: string; place: string }
+type BaseEvent = { id: number; ts: number; slot: number; name: string; place: string }
 export type LiveAction =
   | { kind: 'enter' | 'arrive'; sighting?: string }
   | { kind: 'leave' }

@@ -44,10 +44,13 @@ export function restoreResident(state: StoredResident): Resident {
 
 export const id = (prefix: string) => prefix + '_' + randomBytes(18).toString('base64url')
 
-export function makeResident(slot: Slot, validUntilMs: number, granted: readonly Scope[]): Resident {
+export const starterNames: readonly string[] = ['阿木', '小夏', '墨墨']
+export const residentName = (slot: Slot) => starterNames[slot] ?? '居民 ' + (slot + 1)
+
+export function makeResident(slot: Slot, validUntilMs: number, granted: readonly Scope[], name = residentName(slot)): Resident {
   return {
     slot,
-    name: ['阿木', '小夏', '墨墨'][slot],
+    name,
     authority: {
       grantId: id('g'),
       ownerId: id('o'),

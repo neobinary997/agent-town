@@ -19,6 +19,31 @@ interface Env {
 
 const cookieName = '__Host-town-view'
 const encoder = new TextEncoder()
+async function readObject(req: Request, limit: number) {
+  if (!req.body || !req.headers.get('content-type')?.startsWith('application/json')) return fail(415)
+  const reader = req.body.getReader()
+  let bytes = 0
+  const chunks: Uint8Array[] = []
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    bytes += value.byteLength
+    if (bytes > limit) {
+      void reader.cancel()
+      return fail(413)
+    }
+    chunks.push(value)
+  }
+  let body
+  try {
+    body = JSON.parse(new TextDecoder().decode(Buffer.concat(chunks)))
+  } catch {
+    return fail(400)
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(400)
+  return body
+}
+
 export default {
   async fetch(req: Request, env: Env) {
     const url = new URL(req.url)
@@ -109,7 +134,7 @@ export class Square extends DurableObject<Env> {
   private readonly admin?: Administration
   private purgeAt: number
   private viewers = new Set<Listener>()
-  private requests: [number[], number[], number[]] = [[], [], []]
+  private requests: number[][] = []
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -149,7 +174,7 @@ export class Square extends DurableObject<Env> {
       this.world.tick()
     }
     this.world = undefined
-    this.requests = [[], [], []]
+    this.requests = []
     this.ctx.storage.kv.delete('town')
     for (const listener of this.viewers) listener.close()
     if (this.admin) {
@@ -166,8 +191,9 @@ export class Square extends DurableObject<Env> {
 
   private state() {
     const world = this.world
-    const done =
-      !!world && world.residents.every((r) => r.visit?.closed || r.authority.validUntilMs <= Date.now())
+    // More managed residents may join even if everyone currently here has left.
+    const done = !!world && world.residents.every((r) =>
+      (!this.admin && r.visit?.closed) || r.authority.validUntilMs <= Date.now())
     return { now: Date.now(), events: world?.events ?? [], done }
   }
 
@@ -225,11 +251,18 @@ export class Square extends DurableObject<Env> {
     const url = new URL(req.url)
     const path = url.pathname
     const admin = this.admin
+    let requestedName: unknown
+    if (admin && path === '/api/admin/add') {
+      if (!admin.authenticated(req)) return fail(401)
+      const body = await readObject(req, 512)
+      if (body instanceof Response) return body
+      requestedName = body.name
+    }
     if (admin && Date.now() >= this.purgeAt) this.clearRound()
     if (Date.now() >= this.purgeAt) return fail(410)
     this.world?.tick()
     if (admin && path.startsWith('/api/admin/')) {
-      const result = admin.handle(req, this.world, () => this.clearRound())
+      const result = admin.handle(req, this.world, () => this.clearRound(), requestedName)
       if (this.purgeAt !== admin.purgeAt && admin.purgeAt !== null) {
         this.purgeAt = admin.purgeAt
         this.schedule()
@@ -257,27 +290,8 @@ export class Square extends DurableObject<Env> {
             ? 2
             : null
     if (path !== '/mcp' || slot === null) return fail(401)
-    if (!req.body || !req.headers.get('content-type')?.startsWith('application/json')) return fail(415)
-    const reader = req.body.getReader()
-    let bytes = 0
-    const chunks: Uint8Array[] = []
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      bytes += value.byteLength
-      if (bytes > 32768) {
-        void reader.cancel()
-        return fail(413)
-      }
-      chunks.push(value)
-    }
-    let body
-    try {
-      body = JSON.parse(new TextDecoder().decode(Buffer.concat(chunks)))
-    } catch {
-      return fail(400)
-    }
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(400)
+    const body = await readObject(req, 32768)
+    if (body instanceof Response) return body
     const tool = body.method === 'tools/call' ? body.params?.name : undefined
     // Managed clients may sync their tool catalog well before the first visit.
     if (admin && admin.slot(token) !== slot) return fail(401)
@@ -289,7 +303,7 @@ export class Square extends DurableObject<Env> {
     const grant = this.world?.residents[slot].authority ?? makeResident(slot, this.purgeAt, scopes).authority
     if (grant.revoked || grant.validUntilMs <= Date.now()) return fail(401)
     if (forbiddenTool(grant, tool)) return fail(403)
-    const recent = this.requests[slot].filter((t) => Date.now() - t < 60_000)
+    const recent = (this.requests[slot] ?? []).filter((t) => Date.now() - t < 60_000)
     if (recent.length >= 120 && tool !== 'leave_town') return fail(429)
     this.requests[slot] = [...recent.slice(-120), Date.now()]
     const { TOWN_WATCH, TOWN_TOKEN_A, TOWN_TOKEN_B, TOWN_TOKEN_C, TOWN_RUN } = this.env
@@ -305,7 +319,7 @@ export class Square extends DurableObject<Env> {
         // Body reads and SDK dispatch can yield to revocation or a new round.
         if (admin && admin.slot(token) !== slot) return { ok: false, code: 'VISIT_UNAVAILABLE' }
         if (!this.world && (!admin || name !== 'enter_town')) return { ok: false, code: 'VISIT_UNAVAILABLE' }
-        const world = this.world ?? new World({ size: 3, expiresAt: this.purgeAt })
+        const world = this.world ?? new World({ names: admin!.names, expiresAt: this.purgeAt })
         const result = world.call(slot, name, args, signal)
         // World dispatch commits writes synchronously. Invalid arguments leave no visit.
         if (!this.world && world.residents[slot].visit) {

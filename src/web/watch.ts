@@ -2,7 +2,7 @@ import type { LiveTown } from './live.ts'
 import type { TownScene } from './view.ts'
 
 export function watchTown(
-  game: Pick<TownScene, 'recording' | 'follow'>,
+  game: Pick<TownScene, 'recording' | 'follow' | 'pendingFollow'>,
   live: LiveTown,
   setConnection: (status: string) => void,
   showBoard: () => void,
@@ -10,7 +10,8 @@ export function watchTown(
   const params = new URLSearchParams(location.search)
   let viewCard = params.get('view') === 'board'
   let autoReplay = !viewCard && params.get('replay') === '1'
-  let follow = params.get('follow')
+  const target = params.get('follow') ?? ''
+  let follow = /^(0|[1-9]\d*)$/.test(target) ? Number(target) : NaN
   let received = false
   let stream: EventSource | undefined
   const receive = (data: string) => {
@@ -31,12 +32,11 @@ export function watchTown(
         autoReplay = false
         live.replay()
       }
-      if (
-        (follow === '0' || follow === '1' || follow === '2') &&
-        live.actors.some((a) => a.index === Number(follow))
-      ) {
-        game.follow(Number(follow))
-        follow = null
+      if (Number.isSafeInteger(follow)) {
+        if (live.actors.some((a) => a.index === follow)) game.follow(follow)
+        else if (live.replaying) game.pendingFollow = follow
+        else return
+        follow = NaN
       }
     } catch {
       setConnection('数据异常')

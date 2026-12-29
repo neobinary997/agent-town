@@ -1,5 +1,6 @@
 import type { Card } from '../shared/events.ts'
 import type { TownScene } from './view.ts'
+import { appearance } from './residents.ts'
 import { icon } from './icons.ts'
 import { areaOf, places } from '../shared/geography.ts'
 
@@ -77,7 +78,7 @@ export function showBoard(
       const row = node('button', 'byline')
       row.dataset.place = e.place
       const portrait = node('img', '')
-      portrait.src = portraits[e.slot]
+      portrait.src = portraits[appearance(e.slot)]
       portrait.alt = ''
       const area = areaOf(e.place)
       const place = live.streets.get(e.place).place

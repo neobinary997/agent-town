@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { World } from '../mcp/world.ts'
-import type { Slot } from '../src/world/residents.ts'
+import { residentName, starterNames, type Slot } from '../src/world/residents.ts'
 
 export const roomName = 'managed:residents'
 export const residentToken = /^town_res_[A-Za-z0-9_-]{43}$/
@@ -42,19 +42,29 @@ export function loginValid(req: Request, hash: string) {
 }
 
 type Session = { hash: string; until: number; binding: string }
-type Seat = { hash: string | null; issuedAt: number } | null
+type Seat = { name?: string; hash: string | null; issuedAt: number } | null
 type Registry = { revision: string; seats: Seat[]; purgeAt: number | null }
-const empty = (): Registry => ({ revision: random(), seats: [null, null, null], purgeAt: null })
+const empty = (): Registry => ({ revision: random(), seats: starterNames.map(() => null), purgeAt: null })
+// Older registries only stored hashes for the starter residents.
+const seatName = (seat: Seat, slot: Slot) => seat?.name ?? residentName(slot)
 
 // Runs synchronously inside the managed Square. Only the issuing response has the raw token.
 export class Administration {
   private readonly kv: SyncKvStorage
   private readonly binding: string
+  private readonly slots = new Map<string, Slot>()
   private registry: Registry
   constructor(kv: SyncKvStorage, adminHash: string) {
     this.kv = kv
     this.binding = digest(adminHash)
     this.registry = kv.get<Registry>('registry') ?? empty()
+    this.registry.seats.forEach((key, slot) => {
+      if (key?.hash) this.slots.set(key.hash, slot)
+    })
+  }
+
+  get names() {
+    return this.registry.seats.map(seatName)
   }
 
   get purgeAt() {
@@ -63,14 +73,13 @@ export class Administration {
 
   clear() {
     this.kv.delete('registry')
+    this.slots.clear()
     this.registry = empty()
   }
 
   slot(token: string | undefined) {
     if (!token || !this.purgeAt || Date.now() >= this.purgeAt || !residentToken.test(token)) return null
-    const hash = digest(token)
-    const index = this.registry.seats.findIndex((s) => s?.hash && matches(hash, s.hash))
-    return index === -1 ? null : index as Slot
+    return this.slots.get(digest(token)) ?? null
   }
 
   authenticated(req: Request) {
@@ -87,18 +96,17 @@ export class Administration {
       const state = !key ? 'free' : !key.hash ? 'revoked' :
         visit?.closed ? 'left' : visit ? 'online' : 'issued'
       return {
-        slot, name: ['阿木', '小夏', '墨墨'][slot], state, issuedAt: key?.issuedAt ?? null,
+        slot, name: seatName(key, slot), state, issuedAt: key?.issuedAt ?? null,
         used: !!visit,
       }
     })
-    const round = !endsAt ? 'ready' :
-      endsAt <= Date.now() || seats.every(s => s.used && s.state !== 'online') ? 'ended' : 'active'
+    const round = !endsAt ? 'ready' : endsAt <= Date.now() ? 'ended' : 'active'
     const revision = digest(JSON.stringify([this.registry.revision, round, seats.map(s => s.state)]))
     return { revision, round, endsAt, purgeAt: this.purgeAt, seats }
   }
 
   // The Worker checks the separate login key and same-origin POST before forwarding here.
-  handle(req: Request, world: World | undefined, reset: () => void) {
+  handle(req: Request, world: World | undefined, reset: () => void, requestedName: unknown = '') {
     const action = new URL(req.url).pathname.slice('/api/admin/'.length)
     const headers = new Headers(privateHeaders)
     const sessionCookie = (value: string, ttl: number) => {
@@ -128,24 +136,46 @@ export class Administration {
       return Response.json(this.status(), { headers })
     }
 
-    const match = /^(issue|revoke)\/([012])$/.exec(action)
-    if (!match) return fail(404)
-    const slot = Number(match[2]) as Slot
+    const add = action === 'add'
+    // Old tabs call issue/N and label receipts using only the last digit of N.
+    // Keep those requests away from the new credential mutations.
+    const match = /^residents\/(0|[1-9]\d*)\/(issue|revoke)$/.exec(action)
+    const slot = add ? current.seats.length : Number(match?.[1])
+    if (!add && (!Number.isSafeInteger(slot) || slot >= current.seats.length)) return fail(404)
     const key = this.registry.seats[slot]
     let token: string | undefined
-    if (match[1] === 'issue') {
-      if (current.round === 'ended' || current.seats[slot].used) return fail(409)
+    if (add || match?.[2] === 'issue') {
+      if (current.round === 'ended' || current.seats[slot]?.used) return fail(409)
+      let name = seatName(key, slot)
+      if (add) {
+        if (typeof requestedName !== 'string') return fail(400)
+        name = requestedName.trim().normalize('NFC')
+        const taken = new Set(current.seats.map(s => s.name))
+        if (!name) {
+          let next = slot
+          name = residentName(next)
+          while (taken.has(name)) name = residentName(++next)
+        }
+        if ([...name].length > 24 || !/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _·-]*$/u.test(name))
+          return fail(400)
+        if (taken.has(name)) return fail(422)
+      }
       this.registry.purgeAt ??= Date.now() + retention
       if (this.registry.purgeAt <= Date.now()) return fail(409)
       token = 'town_res_' + random()
-      this.registry.seats[slot] = { hash: digest(token), issuedAt: Date.now() }
+      const hash = digest(token)
+      if (key?.hash) this.slots.delete(key.hash)
+      this.registry.seats[slot] = { name, hash, issuedAt: Date.now() }
+      this.slots.set(hash, slot)
+      if (add) world?.addResident(name)
     } else {
       if (!key?.hash) return fail(409)
+      this.slots.delete(key.hash)
       key.hash = null
       if (world?.residents[slot].visit) world.revoke(slot)
     }
     this.registry.revision = random()
     this.kv.put('registry', this.registry)
-    return Response.json({ ...this.status(world), token }, { headers })
+    return Response.json({ ...this.status(world), token, issuedSlot: token ? slot : undefined }, { headers })
   }
 }

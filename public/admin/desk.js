@@ -4,7 +4,7 @@ const time = ms => new Date(ms).toLocaleString('zh-CN', {
   month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
 })
 let current, busy = false, poll, noticeTimer, receiptTimer
-$('endpoint').textContent = location.origin + '/mcp'
+$('config-url').textContent = $('endpoint').textContent = location.origin + '/mcp'
 
 function notice(text) {
   $('notice').textContent = text
@@ -25,6 +25,8 @@ function signedOut(message = '') {
   current = null
   hideReceipt()
   $('confirm').close()
+  $('adding').close()
+  $('name').value = $('search').value = ''
   $('key').value = ''
   $('seats').replaceChildren()
   $('pending').hidden = $('desk').hidden = $('logout').hidden = true
@@ -42,6 +44,16 @@ function clock() {
   }
 }
 
+function filterResidents() {
+  const term = $('search').value.trim().toLowerCase()
+  let matches = 0
+  for (const row of $('seats').children) {
+    row.hidden = !row.dataset.search.includes(term)
+    if (!row.hidden) matches++
+  }
+  $('empty').hidden = matches > 0
+}
+
 function show(data) {
   $('pending').hidden = $('entry').hidden = $('home').hidden = true
   $('desk').hidden = $('logout').hidden = false
@@ -52,12 +64,18 @@ function show(data) {
   if (!changed) return
   hideReceipt()
   $('confirm').close()
+  $('count').textContent = data.seats.length + ' 位'
+  $('add').disabled = data.round === 'ended'
+  $('search').hidden = data.seats.length <= 5
+  if ($('search').hidden) $('search').value = ''
   $('seats').replaceChildren()
   for (const seat of data.seats) {
     const row = $('seat').content.firstElementChild.cloneNode(true)
     row.dataset.state = seat.state
+    row.dataset.search = seat.name.toLowerCase() + ' #' + (seat.slot + 1)
+    row.dataset.portrait = seat.slot % 10
     row.querySelector('b').textContent = seat.name
-    row.querySelector('small').textContent = ['A 席 · 修理匠', 'B 席 · 花艺师', 'C 席 · 作家'][seat.slot]
+    row.querySelector('small').textContent = '居民 #' + (seat.slot + 1)
     row.querySelector('.state').textContent = labels[seat.state]
     if (seat.issuedAt) row.querySelector('.state').title = time(seat.issuedAt) + ' 签发'
     const issue = row.querySelector('[data-action="issue"]')
@@ -67,15 +85,16 @@ function show(data) {
     issue.textContent = replace ? '重新签发' : '签发凭据'
     revoke.hidden = !['issued', 'online'].includes(seat.state) || data.round === 'ended'
     issue.onclick = () => replace
-      ? confirmAction('重新签发给' + seat.name + '？', '旧凭据会立即失效，需更新客户端配置。', 'issue/' + seat.slot)
-      : request('issue/' + seat.slot)
+      ? confirmAction('重新签发给' + seat.name + '？', '旧凭据会立即失效，需更新客户端配置。', 'residents/' + seat.slot + '/issue')
+      : request('residents/' + seat.slot + '/issue')
     revoke.onclick = () => confirmAction('撤销' + seat.name + '的凭据？',
       seat.used ? '该居民将立即离镇，本轮不能再次入镇。' : '此凭据会立即失效。你仍可以为该席位签发新凭据。',
-      'revoke/' + seat.slot)
+      'residents/' + seat.slot + '/revoke')
     $('seats').append(row)
   }
+  filterResidents()
   $('reset').disabled = !data.purgeAt || data.seats.some(s => s.state === 'online')
-  $('expiry').textContent = !data.purgeAt ? '请选择一个席位签发凭据。' :
+  $('expiry').textContent = !data.purgeAt ? '可为现有居民签发凭据，也可添加新居民。' :
     ($('reset').disabled ? '所有居民离镇后可开新一轮。' : '') + time(data.purgeAt) + ' 自动清理本轮记录。'
 }
 
@@ -96,7 +115,9 @@ async function request(action, silent = false) {
   const refresh = silent && current ? new AbortController() : null
   poll = refresh
   const login = action === 'login'
+  const adding = action === 'add'
   const headers = {}
+  if (adding) headers['Content-Type'] = 'application/json'
   if (login) {
     headers.Authorization = 'Bearer ' + $('key').value.trim()
     $('key').value = ''
@@ -104,34 +125,48 @@ async function request(action, silent = false) {
   if (current) headers['If-Match'] = current.revision
   busy = !refresh
   $('desk').inert = busy
+  $('new-resident').inert = busy
   $('logout').disabled = busy
   $('login').querySelector('button').disabled = true
   try {
     const response = await fetch('/api/admin/' + action, {
       method: 'POST', headers, redirect: 'error', cache: 'no-store', referrerPolicy: 'same-origin',
+      body: adding ? JSON.stringify({ name: $('name').value }) : undefined,
       signal: refresh ? AbortSignal.any([refresh.signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
     })
     if (refresh?.signal.aborted) return
     if (response.status === 401)
       return signedOut(login ? '管理员密钥不正确。' : current ? '登录已过期，请重新登录。' : '')
     if (response.status === 503) return signedOut('管理处尚未启用，请联系部署者配置管理员密钥。')
+    if (adding && [400, 422].includes(response.status)) {
+      $('add-error').textContent = response.status === 422 ? '本轮已有同名居民，请换个名字。' :
+        '请用文字或数字开头，最多 24 个字，可包含空格、下划线、间隔号和短横线。'
+      return
+    }
     if (response.status === 409) {
+      $('adding').close()
       notice('席位状态已变化，请刷新确认后再操作。')
       return
     }
     if (!response.ok) throw Error()
     if (action === 'logout') return signedOut()
-    const { token, ...status } = await response.json()
+    const { token, issuedSlot, ...status } = await response.json()
     if (refresh?.signal.aborted) return
+    if (adding) {
+      $('adding').close()
+      $('search').value = ''
+    }
     show(status)
     if (token) {
-      $('receipt').textContent = status.seats[Number(action.at(-1))].name + '的居民凭据'
+      if (adding) $('seats').scrollTop = $('seats').scrollHeight
+      $('receipt').textContent = status.seats[issuedSlot].name + '的居民凭据'
       $('token').value = token
       $('issued').showModal()
       receiptTimer = setTimeout(hideReceipt, 120000)
     } else if (!silent) notice(login ? '已登录管理处' : '已更新本轮状态')
   } catch {
     if (refresh?.signal.aborted) return
+    $('adding').close()
     if (!current) signedOut('连接管理处失败，请检查网络后重试。')
     else notice(action === 'logout' ? '退出失败，请重试。' : '未能确认结果，请刷新状态后重试。')
   } finally {
@@ -139,6 +174,7 @@ async function request(action, silent = false) {
       busy = false
       poll = null
       $('desk').inert = $('logout').disabled = $('login').querySelector('button').disabled = false
+      $('new-resident').inert = false
     }
   }
 }
@@ -148,6 +184,16 @@ $('login').onsubmit = event => {
   request('login')
 }
 $('refresh').onclick = () => request('status')
+$('search').oninput = filterResidents
+$('add').onclick = () => {
+  $('name').value = $('add-error').textContent = ''
+  $('adding').showModal()
+}
+$('cancel-add').onclick = () => $('adding').close()
+$('new-resident').onsubmit = event => {
+  event.preventDefault()
+  request('add')
+}
 $('logout').onclick = () => request('logout')
 $('reset').onclick = () => confirmAction('开始新一轮？',
   '当前管理场次的所有居民凭据都会失效，本轮回放和作品将被清除。此操作无法撤销。', 'round')
@@ -183,7 +229,7 @@ for (const button of document.querySelectorAll('[data-copy]')) {
 }
 
 function sync() {
-  if (current && !document.hidden && !$('issued').open && !$('confirm').open) request('status', true)
+  if (current && !document.hidden && !document.querySelector('dialog[open]')) request('status', true)
 }
 setInterval(clock, 1000)
 setInterval(sync, 15000)

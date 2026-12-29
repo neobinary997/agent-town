@@ -13,8 +13,9 @@ import {
 export type WorldOptions = {
   now?: () => number
   expiresAt?: number
-  grants?: [readonly Scope[], readonly Scope[], (readonly Scope[])?]
+  grants?: readonly (readonly Scope[])[]
   size?: 2 | 3
+  names?: readonly string[]
   snapshot?: WorldSnapshot
   environment?: Environment
 }
@@ -45,11 +46,14 @@ export class WorldEngine {
     }
     this.scenery = chooseScenery(options.environment)
     const deadline = Math.min(this.now() + 15 * 60_000, options.expiresAt ?? Infinity)
-    this.residents = [
-      makeResident(0, deadline, options.grants?.[0] ?? scopes),
-      makeResident(1, deadline, options.grants?.[1] ?? scopes),
-    ]
-    if (options.size === 3) this.residents.push(makeResident(2, deadline, options.grants?.[2] ?? scopes))
+    this.residents = Array.from({ length: options.names?.length ?? options.size ?? 2 }, (_, slot) =>
+      makeResident(slot, deadline, options.grants?.[slot] ?? scopes, options.names?.[slot]))
+  }
+
+  addResident(name: string) {
+    const deadline = this.residents[0].authority.validUntilMs
+    this.residents.push(makeResident(this.residents.length, deadline, scopes, name))
+    this.onChange()
   }
 
   snapshot(): WorldSnapshot {
@@ -147,8 +151,8 @@ export class WorldEngine {
       position: r.trip
         ? { state: 'walking', destination: r.trip.to, arrival_unix_ms: r.trip.arrival }
         : { state: 'here', place_id: v.placeId, ...(sighting && { sighting }) },
-      nearby,
-      nearby_truncated: false,
+      nearby: nearby.slice(0, 20),
+      nearby_truncated: nearby.length > 20,
       destinations: destinations(r).map((place_id) => {
         const label = this.roads.get(key(place_id)).place
         if (!this.scenery) return { place_id, label }

@@ -12,7 +12,7 @@ import {
   type Point,
 } from '../shared/geography.ts'
 import { LiveTown } from './live.ts'
-import { atlases, frameHeight, frameWidth, pose, residentFrames, residents } from './residents.ts'
+import { appearance, atlases, frameHeight, frameWidth, pose, residentFrames, residents } from './residents.ts'
 import { Atmosphere } from './ambient.ts'
 import { icon } from './icons.ts'
 
@@ -52,13 +52,14 @@ export class TownScene extends Phaser.Scene {
   effects!: Atmosphere
   area: Area = 'square'
   tracked = -1
+  pendingFollow?: number
   stopped = false
   speed = 1
   center = { x: 768, y: 515 }
   k = 1
   private zoomTarget = 1
   private baseZoom = 1
-  private people: Pawn[] = []
+  private readonly people = new Map<number, Pawn>()
   private labels = el('#labels')
   readonly portraits: string[] = []
   private viewport = { width: 0, height: 0 }
@@ -84,7 +85,7 @@ export class TownScene extends Phaser.Scene {
       this.load.json(a, embedded?.maps[a].map ?? './maps/' + a + '.tmj')
       this.load.image(a, background(a))
     }
-    for (const id of this.watching ? [atlases[0]] : atlases)
+    for (const id of atlases)
       this.load.image('people-' + id, embedded?.residents[id] ?? './maps/people-' + id + '.webp')
   }
   create() {
@@ -98,34 +99,13 @@ export class TownScene extends Phaser.Scene {
     this.miniTerrain.height = this.mini.height
     this.drawMiniTerrain()
     this.effects = new Atmosphere(this)
-    this.people = residents.slice(0, this.watching ? 3 : residents.length).map((r, index) => {
+    residents.forEach((r, index) => {
       const source = this.textures.get('people-' + atlases[Math.floor(index / 5)]).getSourceImage()
       const { sheet, portrait } = residentFrames(source as HTMLImageElement, index)
       this.portraits.push(portrait)
       const texture = this.textures.addCanvas(r.id, sheet)!
       for (let i = 0; i < sheet.width / frameWidth; i++)
         texture.add(i, 0, i * frameWidth, 0, frameWidth, frameHeight)
-      const sprite = this.add.image(0, 0, r.id, 0).setOrigin(0.5, 0.98)
-      const shadow = this.add.ellipse(0, 0, 28, 8, 0x261e1d, 0.34).setDepth(1)
-      const label = document.createElement('div')
-      label.className = 'actor'
-      const chip = document.createElement('button')
-      chip.className = 'actor-btn'
-      const name = document.createElement('span')
-      name.className = 'name'
-      chip.append(name)
-      chip.onclick = () => this.follow(this.tracked === index ? -1 : index)
-      const speech = document.createElement('div')
-      speech.className = 'bubble'
-      speech.hidden = true
-      speech.append(document.createElement('span'))
-      const heart = document.createElement('i')
-      heart.innerHTML = icon('heart')
-      heart.className = 'heart'
-      heart.hidden = true
-      label.append(chip, speech, heart)
-      this.labels.append(label)
-      return { sprite, shadow, label, chip, speech, heart }
     })
     for (const id of atlases) {
       if (this.textures.exists('people-' + id)) this.textures.remove('people-' + id)
@@ -257,6 +237,7 @@ export class TownScene extends Phaser.Scene {
     this.zoomTarget = this.baseZoom
   }
   follow(index: number) {
+    this.pendingFollow = undefined
     this.movingFocus = -1
     this.autoFocus = false
     const a = this.sim.actors.find((actor) => actor.index === index)
@@ -409,15 +390,40 @@ export class TownScene extends Phaser.Scene {
         py = (a.y * h) / this.worldHeight
       ctx.beginPath()
       ctx.arc(px, py, this.tracked === a.index ? 9 : 6, 0, Math.PI * 2)
-      ctx.fillStyle = this.tracked === a.index ? '#fffc67' : residents[a.index].color
+      ctx.fillStyle = this.tracked === a.index ? '#fffc67' : residents[appearance(a.index)].color
       ctx.fill()
       ctx.strokeStyle = '#ffffef'
       ctx.lineWidth = 2.5
       ctx.stroke()
     }
   }
+  private createPawn(index: number) {
+    const sprite = this.add.image(0, 0, residents[appearance(index)].id, 0).setOrigin(0.5, 0.98)
+    const shadow = this.add.ellipse(0, 0, 28, 8, 0x261e1d, 0.34).setDepth(1)
+    const label = document.createElement('div')
+    label.className = 'actor'
+    const chip = document.createElement('button')
+    chip.className = 'actor-btn'
+    const name = document.createElement('span')
+    name.className = 'name'
+    chip.append(name)
+    chip.onclick = () => this.follow(this.tracked === index ? -1 : index)
+    const speech = document.createElement('div')
+    speech.className = 'bubble'
+    speech.hidden = true
+    speech.append(document.createElement('span'))
+    const heart = document.createElement('i')
+    heart.innerHTML = icon('heart')
+    heart.className = 'heart'
+    heart.hidden = true
+    label.append(chip, speech, heart)
+    this.labels.append(label)
+    const pawn = { sprite, shadow, label, chip, speech, heart }
+    this.people.set(index, pawn)
+    return pawn
+  }
   private drawActor(a: Actor) {
-    const { sprite, shadow, label, chip, speech, heart } = this.people[a.index]
+    const { sprite, shadow, label, chip, speech, heart } = this.people.get(a.index) ?? this.createPawn(a.index)
     const { width, height } = this.viewport
     // Let walkers pass on their right without moving the meeting markers.
     let dx = 0,
@@ -443,7 +449,7 @@ export class TownScene extends Phaser.Scene {
     shadow.setVisible(visible)
     if (!visible) return
     const selected = this.tracked === a.index
-    const name = this.live ? this.live.names[a.index] : residents[a.index].name
+    const name = this.live ? this.live.names.get(a.index)! : residents[a.index].name
     if (chip.firstElementChild!.textContent !== name) {
       chip.firstElementChild!.textContent = name
       chip.setAttribute('aria-label', '跟随' + name)
@@ -482,6 +488,10 @@ export class TownScene extends Phaser.Scene {
     const dt = Math.min(delta, 80) / 1000
     if (!this.stopped) this.sim.tick(this.live && !this.live.replaying ? delta / 1000 : dt * this.speed)
     if (this.live) {
+      if (this.pendingFollow !== undefined) {
+        if (this.live.actors.some((a) => a.index === this.pendingFollow)) this.follow(this.pendingFollow)
+        else if (!this.live.replaying) this.pendingFollow = undefined
+      }
       const entry = this.live.entries[0]
       const key = this.live.revision + ':' + entry?.id
       if (key !== this.lastFocus) {
@@ -518,11 +528,13 @@ export class TownScene extends Phaser.Scene {
     this.cameras.main.setZoom(k * this.density).centerOn(c.x, c.y)
     this.labels.classList.toggle('distant', k < 0.62)
     if (this.live) {
-      for (const [index, pawn] of this.people.entries()) {
-        if (this.live.actors.some((a) => a.index === index)) continue
-        pawn.label.hidden = true
-        pawn.sprite.setVisible(false)
-        pawn.shadow.setVisible(false)
+      const active = new Set(this.live.actors.map((a) => a.index))
+      for (const [index, pawn] of this.people) {
+        if (active.has(index)) continue
+        pawn.label.remove()
+        pawn.sprite.destroy()
+        pawn.shadow.destroy()
+        this.people.delete(index)
       }
     }
     for (const actor of this.sim.actors) this.drawActor(actor)

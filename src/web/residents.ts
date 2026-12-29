@@ -11,6 +11,8 @@ export const residents = [
   { id: 'yezi', name: '叶子', role: '果农', color: '#83a83c' },
 ]
 
+export const appearance = (slot: number) => slot % residents.length
+
 // The two sheets have five residents each. The figures have slightly different
 // baselines, so use each row's actual top and sole rather than an even grid.
 export const atlases = ['square', 'coast'] as const

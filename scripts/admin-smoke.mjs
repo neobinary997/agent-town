@@ -6,6 +6,7 @@ const base = 'http://127.0.0.1:8797'
 const { TOWN_ADMIN_KEY, TOWN_TOKEN_A, TOWN_WATCH } = process.env
 const bearer = (token) => ({ Authorization: 'Bearer ' + token })
 const client = new Client({ name: 'admin-smoke', version: '1' })
+const newcomer = new Client({ name: 'admin-smoke', version: '1' })
 let cookie
 let stage = '管理端认证'
 
@@ -13,10 +14,11 @@ function check(ok) {
   if (!ok) throw Error('管理端断言失败')
 }
 
-async function request(path, headers, expected = 200) {
+async function request(path, headers, expected = 200, body) {
   const response = await fetch(base + path, {
     method: path.startsWith('/api/live') ? 'GET' : 'POST',
     headers,
+    body,
     redirect: 'error',
     signal: AbortSignal.timeout(10_000),
   })
@@ -27,7 +29,7 @@ async function request(path, headers, expected = 200) {
   }
   const status = await response.json()
   check(typeof status.revision === 'string' && status.revision.length > 0)
-  check(status.seats.length === 3 && status.seats.every((seat, slot) =>
+  check(status.seats.length >= 3 && status.seats.every((seat, slot) =>
     seat.slot === slot && typeof seat.name === 'string' &&
     (seat.issuedAt === null || Number.isFinite(seat.issuedAt))))
   if (path === '/api/admin/login') {
@@ -36,15 +38,22 @@ async function request(path, headers, expected = 200) {
     cookie = session.split(';')[0]
     check(/^[^=]+=.+/.test(cookie))
   }
-  if (path !== '/api/admin/issue/0') check(!('token' in status))
+  const issue = /^\/api\/admin\/residents\/(\d+)\/issue$/.exec(path)
+  if (issue || path === '/api/admin/add') {
+    const slot = issue ? Number(issue[1]) : status.seats.length - 1
+    check(status.issuedSlot === slot && status.seats[slot].state === 'issued' && status.token)
+  } else {
+    check(!('token' in status) && !('issuedSlot' in status))
+  }
   return status
 }
 
-const admin = (action, revision, expected) => request('/api/admin/' + action, {
+const admin = (action, revision, expected, name = '') => request('/api/admin/' + action, {
   Origin: base,
   ...(cookie && { Cookie: cookie }),
   ...(revision && { 'If-Match': revision }),
-}, expected)
+  ...(action === 'add' && { 'Content-Type': 'application/json' }),
+}, expected, action === 'add' ? JSON.stringify({ name }) : undefined)
 const rejectMcp = (token) => request('/mcp', bearer(token), 401)
 
 async function main() {
@@ -61,17 +70,19 @@ async function main() {
   await request('/api/live', { Cookie: cookie }, 401)
   await request('/api/admin/status', { Origin: 'http://localhost:8797', Cookie: cookie }, 403)
   check(initial.round === 'ready' && initial.endsAt === null && initial.purgeAt === null)
-  check(initial.seats.every((seat) => seat.state === 'free'))
+  check(initial.seats.length === 3 && initial.seats.every((seat) => seat.state === 'free'))
 
   stage = '席位签发与版本冲突'
-  const first = await admin('issue/0', initial.revision)
+  const first = await admin('residents/0/issue', initial.revision)
   check(first.token && first.seats[0].state === 'issued')
-  await admin('issue/0', initial.revision, 409)
-  const second = await admin('issue/0', first.revision)
+  await admin('residents/0/issue', initial.revision, 409)
+  const second = await admin('residents/0/issue', first.revision)
   check(second.token && second.token !== first.token)
   await rejectMcp(first.token)
   const status = await admin('status')
   check(!JSON.stringify(status).includes(second.token))
+  const beforeEntry = await admin('add', status.revision, 200, '新居民')
+  check(beforeEntry.seats.length === 4 && beforeEntry.seats[3].name === '新居民')
 
   stage = 'MCP 连接与入镇计时'
   await client.connect(new StreamableHTTPClientTransport(new URL(base + '/mcp'), {
@@ -84,7 +95,7 @@ async function main() {
   check(!entry.isError && entry.structuredContent?.ok)
   const active = await admin('status')
   check(active.round === 'active' && active.endsAt > Date.now() && active.seats[0].state === 'online')
-  await admin('issue/0', active.revision, 409)
+  await admin('residents/0/issue', active.revision, 409)
   await admin('round', active.revision, 409)
   stage = '管理场次定位与权限隔离'
   const path = entry.structuredContent.watch_path
@@ -100,15 +111,56 @@ async function main() {
   }}).then(() => false, () => true)
   check(attempt)
 
+  stage = '扩充席位与多位数重签'
+  let added = active
+  for (let slot = 4; slot <= 10; slot++) {
+    added = await admin('add', added.revision)
+    check(added.issuedSlot === slot && added.endsAt === active.endsAt && added.seats[0].state === 'online')
+  }
+  check(new Set(added.seats.map(s => s.name)).size === 11)
+  // An old tab uses the last digit of the URL as the recipient. Reject before rotating.
+  await admin('issue/10', added.revision, 404)
+  const replacement = await admin('residents/10/issue', added.revision)
+  check(replacement.token !== added.token && replacement.seats[10].name === added.seats[10].name)
+  await rejectMcp(added.token)
+
+  stage = '新增居民入镇与定位'
+  await newcomer.connect(new StreamableHTTPClientTransport(new URL(base + '/mcp'), {
+    requestInit: { headers: bearer(replacement.token), redirect: 'error' },
+  }))
+  const joined = await newcomer.callTool({ name: 'enter_town', arguments: { request_id: randomUUID() } })
+  const resident = joined.structuredContent
+  const original = entry.structuredContent
+  check(!joined.isError && resident?.ok && resident.resident_id !== original.resident_id)
+  check(resident.visit_id !== original.visit_id && resident.place_id === original.place_id)
+  const observe = async (sdk, visit) => {
+    const result = await sdk.callTool({ name: 'observe', arguments: { visit_id: visit.visit_id } })
+    check(!result.isError && result.structuredContent?.ok)
+    return result.structuredContent.nearby
+  }
+  check((await observe(client, original)).some(p => p.resident_id === resident.resident_id))
+  check((await observe(newcomer, resident)).some(p => p.resident_id === original.resident_id))
+  check(resident.watch_path === '/residents/' + resident.resident_id)
+  const follow = await fetch(base + resident.watch_path, { headers: { Cookie: cookie }, redirect: 'manual' })
+  check(follow.status === 302 && follow.headers.get('location') === base + '/?live=1&managed=1&follow=10')
+  const online = await admin('status')
+  check(online.endsAt === active.endsAt && online.seats[10].state === 'online')
+
   stage = '撤销与登出'
-  const revoked = await admin('revoke/0', active.revision)
+  const removed = await admin('residents/10/revoke', online.revision)
+  check(removed.seats[10].state === 'revoked' && removed.seats[0].state === 'online')
+  await rejectMcp(replacement.token)
+  check((await observe(client, original)).length === 0)
+  const revoked = await admin('residents/0/revoke', removed.revision)
   check(revoked.seats[0].state === 'revoked')
   await rejectMcp(second.token)
-  await admin('issue/0', revoked.revision, 409)
+  await admin('residents/0/issue', revoked.revision, 409)
   const fresh = await admin('round', revoked.revision)
+  check(fresh.seats.length === 3)
+  await rejectMcp(beforeEntry.token)
   check(fresh.round === 'ready' && fresh.purgeAt === null && fresh.seats.every(s => s.state === 'free'))
   await rejectMcp(second.token)
-  const unused = await admin('issue/0', fresh.revision)
+  const unused = await admin('residents/0/issue', fresh.revision)
   await admin('round', unused.revision)
   await rejectMcp(unused.token)
   await admin('logout', null, 204)
@@ -124,5 +176,6 @@ try {
   console.error('管理端联调失败 · ' + stage)
   process.exitCode = 1
 } finally {
+  await newcomer.close().catch(() => {})
   await client.close().catch(() => {})
 }

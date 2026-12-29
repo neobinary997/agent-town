@@ -30,3 +30,16 @@ test('接入指引中的启动命令、工具和客户端链接与本地说明�
   assert.equal(link[1], 'client')
   assert.ok(docs.includes('id="' + link[1] + '"'), link[1])
 })
+
+test('接入指引和管理处都能复制使用独立凭据变量的 MCP Server JSON', () => {
+  for (const source of [html, read('public/admin/index.html')]) {
+    assert.match(source, /data-copy="config"/)
+    const block = source.match(/<pre id="config">([\s\S]+?)<\/pre>/)[1]
+    const config = JSON.parse(block.replace(/<\/?span[^>]*>/g, ''))
+    assert.deepEqual(config.mcpServers['agent-town'], {
+      type: 'http', url: 'http://127.0.0.1:4177/mcp',
+      headers: { Authorization: 'Bearer ${TOWN_RESIDENT_TOKEN}' },
+    })
+    assert.ok(source.includes('添加居民'))
+  }
+})

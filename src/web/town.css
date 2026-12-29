@@ -728,6 +728,12 @@ progress {
 }
 [data-pane='agents'] pre {
   font: 12px/1.65 Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+[data-pane='agents'] summary {
+  cursor: pointer;
+  color: var(--gold);
+  margin: 8px 0;
 }
 [data-copy] {
   float: right;

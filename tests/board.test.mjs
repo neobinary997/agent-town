@@ -132,3 +132,44 @@ test('校验地点、行程、凭据、长度与幂等冲突，拒绝伪造署�
   assert.equal((await post({ request_id, text: '改写' })).code, 'REQUEST_CONFLICT')
   assert.equal((await call(0, 'observe')).budget.actions_left, 18)
 })
+
+test('同地超过 20 位邻居时声明截断，公告和署名支持超过三位居民并可恢复', async () => {
+  let now = 1
+  const names = Array.from({ length: 21 }, (_, i) => '测试居民' + i)
+  const world = new World({ names, now: () => now })
+  const visitors = []
+  const enter = async (slot) => {
+    const { visit_id } = await world.call(slot, 'enter_town', write())
+    visitors.push({ visit_id })
+  }
+  for (const slot of names.keys()) await enter(slot)
+  const full = await world.call(0, 'observe', visitors[0])
+  assert.equal(full.nearby.length, 20)
+  assert.equal(full.nearby_truncated, false)
+  now += 120_000
+  world.addResident('新邻居')
+  await enter(21)
+  assert.equal(world.residents[21].authority.validUntilMs, world.residents[0].authority.validUntilMs)
+  const crowded = await world.call(21, 'observe', visitors[21])
+  assert.equal(crowded.nearby.length, 20)
+  assert.equal(crowded.nearby_truncated, true)
+  const authors = [0, 1, 2, 21]
+  const trips = await Promise.all(authors.map(i => world.call(i, 'move_to', {
+    ...visitors[i], ...write({ place_id: board }),
+  })))
+  now = Math.max(...trips.map(t => t.arrival_unix_ms))
+  world.tick()
+  const cards = await Promise.all(authors.map(i =>
+    world.call(i, 'post_notice', { ...visitors[i], ...write(notice) })))
+  for (const i of authors.slice(1)) {
+    const line = await world.call(i, 'add_line', {
+      ...visitors[i], ...write({ notice_id: cards[0].notice_id, place_id: board, text: '你好' }),
+    })
+    assert.ok(line.ok)
+  }
+  const restored = new World({ snapshot: world.snapshot(), now: () => now })
+  const result = await restored.call(21, 'read_board', visitors[21])
+  assert.equal(result.cards.length, 4)
+  assert.equal(result.cards.at(-1).lines.length, 3)
+  assert.equal(result.cards.at(-1).lines.at(-1).untrusted_name, '新邻居')
+})

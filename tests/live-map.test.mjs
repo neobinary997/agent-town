@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Streets, WorldStreets } from '../src/shared/geography.ts'
+import { appearance } from '../src/web/residents.ts'
 import { LiveTown } from '../src/web/live.ts'
 import { watchTown } from '../src/web/watch.ts'
 
@@ -246,4 +247,74 @@ test('东南海湾形成环路，鸭池往返造船厂经过海湾邮局，无�
     world.path('harbor:ship', 'farm:pond').map((n) => n.name),
     path.reverse(),
   )
+})
+
+test('高编号居民先入镇，重连和回放保留独立姓名、站位、行走和公告', () => {
+  const live = new LiveTown(world)
+  const high = Number.MAX_SAFE_INTEGER
+  const first = event(1, 0, high, 'enter', { name: '<海风>' })
+  live.receive({ now: start, events: [first] })
+  assert.equal(live.names.size, 1)
+  assert.equal(live.names.get(high), '<海风>')
+  assert.equal(live.actors.length, 1)
+  const events = [
+    first,
+    event(2, 0, 3, 'enter'),
+    event(3, 0, 10, 'enter'),
+    event(4, 0, 99, 'enter'),
+    event(5, 1000, 99, 'move', { from: 'fountain', place: 'book', arrival: start + 11000 }),
+    event(6, 11000, 99, 'arrive', { place: 'book' }),
+    event(7, 12000, high, 'notice', { name: '<海风>', notice_id: 'n1', title: '海风', text: '潮水' }),
+    event(8, 13000, 10, 'line', { notice_id: 'n1', text: '贝壳' }),
+  ]
+  const halfway = { now: start + 6000, events: events.slice(0, 5) }
+  live.receive(halfway)
+  live.receive(halfway)
+  assert.equal(live.actors.length, 4)
+  assert.equal(live.names.size, 4)
+  assert.equal(new Set(live.actors.map((a) => a.x)).size, 4)
+  assert.ok(live.actors.every((a) => [a.x, a.y, a.direction, a.step].every(Number.isFinite)))
+  assert.ok(live.actors[3].moving)
+  assert.equal(appearance(10), appearance(0))
+  assert.equal(appearance(99), 9)
+  live.receive({ now: start + 13000, events })
+  live.replay()
+  assert.equal(live.visibleCount, 4)
+  live.tick(6)
+  assert.equal(live.actors[3].moving, false)
+  assert.equal(live.visibleCount, 6)
+  live.tick(2)
+  assert.deepEqual(live.visibleEvents, events)
+})
+
+test('非法槽号和越界时间被拒绝，已显示居民保留', () => {
+  const live = new LiveTown(streets)
+  live.receive(snapshot(1, 0))
+  for (const slot of [-1, 1.5, '3', null, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => live.receive({ now: start, events: [{ ...events[0], slot }] }))
+  }
+  assert.throws(() => live.receive({ now: start, events: [{ ...events[0], ts: Number.MAX_VALUE }] }))
+  assert.equal(live.actors[0].index, 0)
+})
+
+test('高编号跟随链接和超出互动列表长度的历史记录', (t) => {
+  const live = new LiveTown(streets)
+  const events = Array.from({ length: 130 }, (_, i) => event(i + 1, i, i, 'enter'))
+  const followed = []
+  globalThis.location = { search: '?follow=129&view=board' }
+  t.after(() => delete globalThis.location)
+  watchTown(
+    { recording: JSON.stringify({ now: start + 130, events }), follow: (slot) => followed.push(slot) },
+    live,
+    () => {},
+    () => {},
+  )
+  assert.deepEqual(followed, [129])
+  assert.equal(live.actors.length, 130)
+  assert.equal(new Set(live.actors.map((a) => a.x + ',' + a.y)).size, 130)
+  assert.equal(live.entries.length, 120)
+  assert.deepEqual(live.visibleEvents, events)
+  live.replay()
+  live.tick(60)
+  assert.equal(live.visibleCount, 130)
 })

@@ -1,6 +1,6 @@
 import { places, type Area } from '../shared/geography.ts'
 import { background, el, type TownScene } from './view.ts'
-import { residents } from './residents.ts'
+import { appearance, residents } from './residents.ts'
 import { icon } from './icons.ts'
 import { cardsFrom, type Card } from '../shared/events.ts'
 import { showBoard } from './postcards.ts'
@@ -12,6 +12,7 @@ function showAgentGuide(contents: HTMLElement) {
   if (location.protocol === 'https:') {
     el('#endpoint-label').textContent = '本站地址如下。'
     el('#endpoint').textContent = location.origin + '/mcp'
+    el('#config-url').textContent = el('#endpoint').textContent
     el('#admin-link').innerHTML = '<a href="/admin/" target="_blank" rel="noreferrer">管理处</a>'
   }
   const tabs = contents.querySelectorAll<HTMLButtonElement>('[aria-controls]')
@@ -53,7 +54,7 @@ export function bindPanels(game: TownScene) {
     board: '公告栏',
   }
   const portraits = game.portraits
-  const residentName = (index: number) => (game.live ? game.live.names[index] : residents[index].name)
+  const residentName = (index: number) => (game.live ? game.live.names.get(index)! : residents[index].name)
   const displayName = (index: number) =>
     residentName(index) + ' · ' + (game.live ? 'Agent' : residents[index].role)
   const btn = (key: string) => el<HTMLButtonElement>('#' + key)
@@ -148,7 +149,7 @@ export function bindPanels(game: TownScene) {
       row.innerHTML =
         '<img alt=""><div><strong></strong><small><span></span></small></div>' +
         icon(game.tracked === i ? 'tick' : 'right')
-      row.querySelector('img')!.src = portraits[i]
+      row.querySelector('img')!.src = portraits[appearance(i)]
       row.querySelector('strong')!.textContent = displayName(i)
       const status = row.querySelector<HTMLElement>('small span')!
       status.dataset.status = String(i)
@@ -241,7 +242,7 @@ export function bindPanels(game: TownScene) {
     const label = live.replaying ? '回放中' : ended ? '已离镇' : connection
     const text =
       ended || label === '历史记录'
-        ? label + ' · ' + live.entries.length + ' 条动态'
+        ? label + ' · ' + live.visibleCount + ' 条动态'
         : label + ' · ' + live.actors.length + ' 人' + (live.replaying ? '在场' : '在线')
     if (status.textContent !== text) status.textContent = text
     if (status.dataset.mode !== label) status.dataset.mode = label
@@ -393,7 +394,7 @@ export function bindPanels(game: TownScene) {
       const i = game.tracked
       selection.hidden = i === -1
       if (i !== -1) {
-        el<HTMLImageElement>('#selection img').src = portraits[i]
+        el<HTMLImageElement>('#selection img').src = portraits[appearance(i)]
         el('#selection b').textContent = displayName(i)
         showPosition(game.sim.actors.find((a) => a.index === i)!)
       }
