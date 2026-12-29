@@ -52,11 +52,30 @@ fs.writeFileSync(${JSON.stringify(capture)}, JSON.stringify({
   prompt: fs.readFileSync(0, 'utf8'), args: process.argv, keys: Object.keys(process.env)
 }))
 console.log(JSON.stringify({type:'thread.started'}))
+const secret = '私事正文 私人编号 ' + token
+for (const [tool, data, key = 'structured_content'] of [
+  ['say', {ok:true, is_reply:true, event_id:'e_same_speech_event'}],
+  ['say', {ok:true, is_reply:true, event_id:'e_same_speech_event'}],
+  ['say', {ok:true, is_reply:false}, 'structuredContent'],
+  ['say', {ok:true}],
+  ['say', {ok:false, code:'INVALID_ARGUMENT', field:'reply_to_event_id', reason:'格式错误', hint:secret}],
+  ['move_to', {ok:false, code:'INVALID_ARGUMENT', field:secret, reason:secret}],
+  [secret, {ok:false, code:'INVALID_ARGUMENT', field:'text'}],
+  ['say', {ok:false, code:'REPLY_UNAVAILABLE'}],
+  ['say', {ok:false, code:secret}],
+]) {
+  const item = {type:'mcp_tool_call', server:'town', tool, arguments:{text:secret},
+    result:{[key]:data}, status:'completed'}
+  if (data.code === secret) item.error = {message:secret}
+  console.log(JSON.stringify({type:'item.completed',item}))
+}
+console.log(JSON.stringify({type:'error', message:secret}))
 for (const [type,text] of [['reasoning','内部思考'],['agent_message','中间消息'],['agent_message','现场发现 '+token]])
   console.log(JSON.stringify({type:'item.completed',item:{type,text}}))
 `, { mode: 0o700 })
   const logs = []
   t.mock.method(console, 'log', message => logs.push(message))
+  t.mock.method(console, 'error', message => logs.push(message))
   const token = 'x'.repeat(43)
   async function invoke(slot, trip, river = false) {
     assert.ok(await runResident(slot, 'http://127.0.0.1:4177', token, new AbortController().signal, { river, trip }))
@@ -74,6 +93,7 @@ for (const [type,text] of [['reasoning','内部思考'],['agent_message','中间
     assert.ok(!prompt.includes(trips[1-slot].goal))
     assert.doesNotMatch(prompt, /必须|喷泉|结伴|至少|主动认识/)
     assert.equal(tools.length, 9)
+    assert.ok(logs.includes(['阿木', '小夏'][slot] + ' · town.say INVALID_ARGUMENT reply_to_event_id 格式错误'))
   }
   const solo = await invoke(0, exploration(['--solo'], env)[0])
   assert.equal(solo.tools.length, 5)
@@ -85,5 +105,8 @@ for (const [type,text] of [['reasoning','内部思考'],['agent_message','中间
   assert.match(cloud.prompt, /南港/)
   assert.equal(cloud.tools.length, 9)
   assert.equal(logs.filter(line => line.includes('现场发现 [redacted]')).length, 3)
+  assert.equal(logs.filter(line => line.includes('引用 1 次，普通发言 1 次，未确认 1 次')).length, 4)
+  assert.equal(logs.filter(line => line.endsWith('town.move_to INVALID_ARGUMENT')).length, 5)
+  assert.doesNotMatch(logs.join('\n'), /私人编号|e_same_speech_event/)
   assert.doesNotMatch(logs.join('\n'), /内部思考|中间消息|私事|x{43}/)
 })

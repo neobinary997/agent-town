@@ -4,9 +4,14 @@ import { mkdtempSync, rmdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { argumentIssues, failureCodes, listTools, scopes } from '../mcp/contract.ts'
 
 export const callLimit = 40
 const durationMs = 5 * 60_000
+const argumentFields = new Map(
+  listTools(scopes).map((t) => [t.name, new Set(['arguments', ...Object.keys(t.inputSchema.properties)])]),
+)
+const reasons = new Set(Object.values(argumentIssues))
 
 const goals = [
   '你是阿木，爱收集声音的修理匠。想找到一种值得装进小镇闹钟的声音，主动和在场居民认识，说说你的想法，听听对方有什么意外的建议。',
@@ -114,13 +119,13 @@ export function runResident(slot, url, token, signal, { river = false, trip } = 
   signal.addEventListener('abort', stop, { once: true })
   const deadline = setTimeout(stop, durationMs)
   let summary = ''
-  let diagnostic = '',
-    started = false,
-    completed = 0
-  const clean = (text) => String(text).replaceAll(token, '[redacted]').slice(-600)
-  child.stderr.on('data', (chunk) => {
-    diagnostic = (diagnostic + chunk.toString()).slice(-1800)
-  })
+  let started = false
+  let completed = 0
+  let replies = 0
+  let statements = 0
+  let unconfirmed = 0
+  const speechIds = new Set()
+  child.stderr.resume()
   const stream = createInterface({ input: child.stdout })
   stream.on('line', (line) => {
     let row
@@ -138,25 +143,29 @@ export function runResident(slot, url, token, signal, { river = false, trip } = 
     if (row.type === 'item.completed' && row.item?.type === 'mcp_tool_call') {
       completed++
       const item = row.item
-      if (trip) return
-      console.log(
-        name +
-          ' · ' +
-          item.server +
-          '.' +
-          item.tool +
-          ' ' +
-          (item.result?.structured_content?.code ?? item.status),
-      )
-      if (item.error) console.error(clean(item.error.message))
+      if (item.server !== 'town' || !allowed.includes(item.tool)) return
+      const data = item.result?.structured_content ?? item.result?.structuredContent
+      if (item.tool === 'say' && data?.ok === true && !speechIds.has(data.event_id)) {
+        if (data.event_id) speechIds.add(data.event_id)
+        if (data.is_reply === true) replies++
+        else if (data.is_reply === false) statements++
+        else unconfirmed++
+      }
+      const label = name + ' · town.' + item.tool + ' '
+      if (data?.code === 'INVALID_ARGUMENT') {
+        const field = argumentFields.get(item.tool)?.has(data.field) ? ' ' + data.field : ''
+        const reason = reasons.has(data.reason) ? ' ' + data.reason : ''
+        console.log(label + 'INVALID_ARGUMENT' + field + reason)
+      } else if (!trip) {
+        const status = data?.ok === false || item.error || item.status === 'failed' ? 'failed' : 'completed'
+        console.log(label + (failureCodes.includes(data?.code) ? data.code : status))
+      }
     }
     if (!trip && (row.type === 'turn.failed' || row.type === 'error'))
-      console.error(name + ' · ' + clean(row.error?.message ?? row.message))
+      console.error(name + ' · Codex 执行失败')
   })
   return new Promise((resolve) => {
-    child.on('error', (error) => {
-      diagnostic = error.message
-    })
+    child.on('error', () => console.error(name + ' · Codex 进程错误'))
     child.on('close', (code) => {
       clearTimeout(deadline)
       signal.removeEventListener('abort', stop)
@@ -166,8 +175,11 @@ export function runResident(slot, url, token, signal, { river = false, trip } = 
         /* Only remove an empty directory created for this invocation. */
       }
       if (code !== 0 || !started)
-        console.error(name + ' · Codex 退出 ' + code + (trip ? '' : ' ' + clean(diagnostic)))
+        console.error(name + ' · Codex 退出 ' + code)
       else console.log(name + ' · 本次会话结束，MCP 调用 ' + completed + ' 次')
+      if (started && allowed.includes('say')) {
+        console.log(name + ' · 引用 ' + replies + ' 次，普通发言 ' + statements + ' 次，未确认 ' + unconfirmed + ' 次')
+      }
       if (trip && code === 0 && started && summary) {
         const safe = String(summary)
           .replaceAll(token, '[redacted]')

@@ -114,12 +114,14 @@ async function main() {
     a.write('say', { place_id, text: '一起去公告栏看看？' }),
     b.wait(right.cursor),
   ])
+  check(line.is_reply === false)
   check(heard.events[0]?.event_id === line.event_id)
   const after = (await a.observe()).cursor
   const [reply, received] = await Promise.all([
     b.write('say', { place_id, text: '好啊', reply_to_event_id: line.event_id }),
     a.wait(after),
   ])
+  check(reply.is_reply === true)
   check(received.events[0]?.event_id === reply.event_id)
   check(received.events[0].reply_to_event_id === line.event_id)
 

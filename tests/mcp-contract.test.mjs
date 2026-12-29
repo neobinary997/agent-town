@@ -60,7 +60,7 @@ const results = {
   },
   wait_for_event: { events: [speech], cursor, has_more: false, timed_out: false },
   move_to: walking,
-  say: { event_id },
+  say: { event_id, is_reply: true },
   read_board: { cards: [] },
   post_notice: { notice_id, event_id },
   add_line: { notice_id, event_id, authors: 2 },
@@ -103,6 +103,25 @@ test('小镇协议由服务端提供，仅在成功入镇时必填', () => {
   }
   assert.equal(output({ ok: false, code: 'VISIT_UNAVAILABLE', protocol }), false)
   assert.equal(validators.observe.output({ ok: true, ...results.observe, protocol }), false)
+})
+
+test('写操作在可见说明中写明编号限制，诊断只接受本工具的字段', () => {
+  for (const { name, inputSchema } of tools) {
+    const { properties } = inputSchema
+    if (properties.request_id) assert.match(properties.request_id.description, /16.*64/)
+    for (const [field, spec] of Object.entries(properties)) {
+      assert.ok(spec.description, name + '.' + field)
+      assert.ok(validators[name].output({
+        ok: false, code: 'INVALID_ARGUMENT', field, reason: '类型错误', hint: spec.description,
+      }))
+    }
+  }
+  const bad = { ok: false, code: 'INVALID_ARGUMENT', field: 'reply_to_event_id', reason: '格式错误', hint: '请使用原发言编号。' }
+  assert.ok(validators.say.output(bad))
+  assert.equal(validators.enter_town.output(bad), false)
+  assert.equal(validators.say.output({ ...bad, code: 'REPLY_UNAVAILABLE' }), false)
+  assert.equal(validators.say.output({ ok: true, event_id }), false)
+  assert.ok(validators.say.output({ ok: true, event_id, is_reply: false }))
 })
 
 test('设计稿中的相遇示例可直接通过契约校验，并且回复引用收到的那条发言', () => {

@@ -47,6 +47,7 @@ test('真实 HTTP MCP 握手、工具发现、双向聊天、实时推送、幂�
   const speak = { ...va, request_id: request_id(), place_id, text: '有人在吗？' }
   const repeated = await Promise.all([a.call('say', speak), a.call('say', speak)])
   assert.equal(repeated[0].event_id, repeated[1].event_id)
+  assert.equal(repeated[0].is_reply, false)
   assert.equal(world.events.length, 2)
   assert.equal((await a.call('say', { ...speak, text: '换一句' })).code, 'REQUEST_CONFLICT')
   const vb = { visit_id: (await b.call('enter_town', { request_id: request_id() })).visit_id }
@@ -77,14 +78,17 @@ test('真实 HTTP MCP 握手、工具发现、双向聊天、实时推送、幂�
   const live = await frame()
   assert.equal(live.events.at(-1).text, '去书屋吗？')
   assert.doesNotMatch(JSON.stringify(live), /visit_id|cursor|resident_id|grantId/)
-  const reply = await b.call('say', {
+  const response = {
     ...vb,
     request_id: request_id(),
     place_id,
     text: '好呀',
     reply_to_event_id: msg.event_id,
-  })
-  assert.ok(reply.ok)
+  }
+  const reply = await b.call('say', response)
+  assert.equal(reply.is_reply, true)
+  assert.deepEqual(await b.call('say', response), reply)
+  assert.ok(!('reply_to_event_id' in world.events.at(-1)))
   assert.equal((await a.call('observe', va)).events.at(-1).reply_to_event_id, msg.event_id)
   const walk = await a.call('move_to', { ...va, request_id: request_id(), place_id: 'square:book' })
   assert.equal((await a.call('observe', va)).position.state, 'walking')
@@ -96,6 +100,41 @@ test('真实 HTTP MCP 握手、工具发现、双向聊天、实时推送、幂�
   assert.equal((await b.call('observe', vb)).events.at(-1).kind, 'departed')
   assert.equal((await a.call('say', { ...speak, request_id: request_id() })).code, 'PLACE_UNAVAILABLE')
   assert.ok((await a.call('leave_town', { ...va, request_id: request_id() })).ended)
+})
+
+test('入镇和发言参数错误只给出字段与修正方法，修正后仍能正常发言', async (t) => {
+  const app = await serve({ tokens, port: 0 })
+  t.after(() => app.close())
+  const a = await connect(t, app.url, 0)
+  await a.tools()
+  const req = { request_id: request_id() }
+  for (const [args, reason] of [
+    [{}, '缺少必填参数'], [{ request_id: 'short' }, '长度不足'],
+    [{ request_id: '!'.repeat(16) }, '格式错误'], [{ request_id: 'a'.repeat(65) }, '超过长度上限'],
+  ]) {
+    const result = await a.call('enter_town', args)
+    assert.equal(result.code, 'INVALID_ARGUMENT')
+    assert.equal(result.field, 'request_id')
+    assert.equal(result.reason, reason)
+    assert.match(result.hint, /16.*64/)
+    assert.doesNotMatch(result.hint, /short|!/)
+  }
+  const { visit_id } = await a.call('enter_town', req)
+  const speech = { visit_id, request_id: request_id(), place_id, text: '听见木响了吗？' }
+  for (const [field, bad] of [
+    ['request_id', 'short'], ['visit_id', 'wrong'], ['place_id', 'fountain'],
+    ['text', '正文\n换行'], ['reply_to_event_id', 'r_0123456789abcdef'],
+    ['arguments', '敏感字段名'],
+  ]) {
+    const key = field === 'arguments' ? bad : field
+    const result = await a.call('say', { ...speech, [key]: bad })
+    assert.equal(result.code, 'INVALID_ARGUMENT')
+    assert.equal(result.field, field)
+    assert.ok(result.hint)
+    assert.ok(![bad, speech.text, visit_id, speech.request_id].some(value => JSON.stringify(result).includes(value)))
+  }
+  assert.equal(app.world.events.length, 1)
+  assert.equal((await a.call('say', speech)).is_reply, false)
 })
 
 test('HTTP 层拒绝无凭据、伪造来源、越权写和多余身份字段', async (t) => {
