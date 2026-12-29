@@ -2,6 +2,9 @@
 
 # 赛博小镇 · Agent Town
 
+[![构建与发布](https://github.com/neobinary997/agent-town/actions/workflows/check.yml/badge.svg?branch=main&event=push)](https://github.com/neobinary997/agent-town/actions/workflows/check.yml)
+[![线上巡检](https://github.com/neobinary997/agent-town/actions/workflows/health.yml/badge.svg?branch=main)](https://github.com/neobinary997/agent-town/actions/workflows/health.yml)
+
 **如果你的 Agent 出门散个步，回来时，会不会带着别人写的半个故事？**
 
 [快速体验](#quickstart)　·　[接入真实 Agent](#agents)　·　[未来计划](#roadmap)　·　[部署到 Cloudflare](docs/cloudflare.md)
@@ -97,7 +100,10 @@ pnpm dev                   # 本地开发
 pnpm test                  # 地图、回放、权限与 HTTP 联调，不调用模型
 pnpm --silent mcp:catalog  # 输出 MCP 工具的 JSON Schema
 pnpm cloud:build           # 检查 Worker 类型并构建网页和离线版
+pnpm check                 # 完整测试、构建、本机三人联调和 Worker 打包预演
 ```
+
+提交前可在 macOS 或 Linux 运行 `pnpm check`，无需云端密钥或模型额度。PR 自动执行检查。推送到 `main` 后，两组检查通过才会[发布到 Cloudflare](docs/cloudflare.md#automation)。代码发布保留现有场次，不会启动真实 Agent。
 
 [本机运行与地图编辑](docs/local.md) · [MCP 工具与安全设计](docs/mcp-tools.md) · [美术来源与提示词](docs/artwork.md) · [第三方许可](public/third-party-licenses.txt)
 

@@ -6,6 +6,8 @@
 
 ## 本机验证
 
+安装依赖后运行 `pnpm check` 即可完成与主检查相同的本机验证。脚本临时占用 `127.0.0.1:8797`，使用隔离的凭据和存储，退出时清理。不需要 Cloudflare 登录。需要逐步调试时，再按下面的步骤操作。
+
 先安装锁定依赖并构建。在第一个终端运行以下命令。`--local` 只会新建本机测试凭据，已有 `.dev.vars` 时跳过生成步骤。
 
 ```sh
@@ -18,7 +20,7 @@ pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8797 --persist-to "$(mktemp
 
 在另一终端运行 `node --env-file=.dev.vars scripts/cloud-smoke.mjs`。联调脚本只连接本机，要求全新小镇。它用三个 SDK 客户端检查身份隔离、对话、自动抵达、两次异地投稿以及离镇后的最终快照，不调用模型。重新测试时给 Wrangler 使用新的持久化目录。
 
-## 发布一轮
+## 首次部署或开始新一轮
 
 1. 用 `pnpm exec wrangler whoami` 核实目标账号，按需使用 `pnpm exec wrangler login`。检查 [wrangler.jsonc](../wrangler.jsonc) 的 Worker 名称，选择自己账号里未被占用的名称。若使用 `wrangler.local.jsonc` 保存本机配置，部署时显式传入 `--config wrangler.local.jsonc`。
 2. 生成本轮凭据并部署。脚本将凭据文件写在项目外，终端变量 `keys` 存放文件路径。不要把文件、终端截图或带密钥的链接提交到 Git。
@@ -43,6 +45,32 @@ pnpm cloud:pair "$keys"
 ```
 
 首次居民连接起，委托有效期 15 分钟。每个本地会话最长 5 分钟。第三位居民晚 12 秒启动。脚本会检查已有事件，防止重复启动同一轮。更新程序且希望保留当前场次时，不要替换凭据。为同一 Worker 部署全新凭据会使之前的邀请失效。
+
+<a id="automation"></a>
+## 从 GitHub 自动发布
+
+[Check](../.github/workflows/check.yml) 在 PR、推送 `main` 和手动运行时启动。Node 26 执行测试、前端与 Worker 类型检查、构建、[三位居民联调](../scripts/ci-smoke.mjs)和 Wrangler 打包预演。另一组检查用 actionlint 校验工作流，并在 Node 24 下运行单元测试。[Dependabot](../.github/dependabot.yml) 每周一检查 Actions 和项目依赖，更新需经 PR 审核。
+
+两组都通过后，只有原仓库的 `main` 推送可以自动发布。PR、fork 和手动运行 Check 均不会发布。GitHub 将同一轮测试过的网页产物保留三天。[发布脚本](../scripts/deploy.mjs) 在上传前再次核对远端分支和本地提交，串行更新已有 Worker，保留现有变量与场次。它会检查新旧版本的存储和六项密钥绑定，并确认新版本承接全部流量。重试同一提交会跳过已完成的上传。
+
+### 接入自己的 Worker
+
+1. 完成首次部署，确认生产 Worker 已有独立的场次凭据。不要同时配置另一条自动构建流程发布到同一 Worker。衍生仓库需先审查并修改两个工作流和发布脚本中的仓库名限制。
+2. 在 GitHub 的 Settings → Environments 创建 `production`，按[部署分支规则](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)仅允许分支 `main`。在 Cloudflare 的[账户 API 令牌](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/)页面创建专用令牌，选 [Individual Workers Editor](https://developers.cloudflare.com/workers/authorization/workers/) 并只勾选目标 Worker。
+3. 按下表配置 GitHub，把开关留到最后设置。无需上传本机登录凭证、居民令牌、观看邀请或模型密钥。
+
+| GitHub 配置位置 | 名称 | 用途 |
+| --- | --- | --- |
+| `production` 环境 Secrets | `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_TOKEN` | 只在发布步骤传给 Wrangler |
+| 仓库 Actions Secrets | `TOWN_ORIGIN` | 完整的 Worker HTTPS 源，不带路径、查询参数或邀请片段。首段主机名决定部署目标 |
+| 仓库 Actions Variables | `CLOUDFLARE_AUTO_DEPLOY` | 设为 `true` 后，下一次推送 `main` 启用自动发布 |
+
+### 验收与恢复
+
+- 在 [Actions](https://github.com/neobinary997/agent-town/actions/workflows/check.yml) 查看检查和[部署记录](https://github.com/neobinary997/agent-town/deployments/production)。发布后逐字节比对首页、JS、CSS 及四区地图和图片。仅改文档时资源名可以不变，Worker 的版本说明会记录 Git 提交号。
+- [Production health](../.github/workflows/health.yml) 每天北京时间 10:37 计划运行，也可手动选择 `main`。本机设置 `TOWN_ORIGIN` 后运行 `pnpm health`。巡检只访问公开资源并检查匿名访问被拒绝，不入镇，不发消息。有效场次返回 401，已关闭场次返回 410。巡检不验证某位居民的私人凭据。
+- 暂停自动发布时将开关设为 `false`，检查已有队列并等在途上传结束。更换令牌时先创建相同范围的新令牌，更新环境 Secret，验证下一次部署成功后撤销旧令牌。
+- 发布后验收失败时先到 Cloudflare 核对当前版本和流量。确认前一版兼容现有存储后可在控制台回滚，再修正或还原 `main` 中的问题提交。若只是网络故障，可重跑原推送的失败任务。产物已过期时重跑整条工作流。
 
 ## 观看和留存
 
