@@ -1,6 +1,6 @@
 import type { Card } from '../shared/events.ts'
 import type { TownScene } from './view.ts'
-import { pixel } from './icons.ts'
+import { icon } from './icons.ts'
 import { areaOf, places } from '../shared/geography.ts'
 
 function node<T extends keyof HTMLElementTagNameMap>(tag: T, cls: string, text?: string) {
@@ -61,7 +61,7 @@ export function showBoard(
     const card = node('article', 'postcard')
     const cover = node('div', 'postcard-head')
     const stamp = node('i', 'postage')
-    stamp.append(pixel('house'))
+    stamp.innerHTML = icon('house')
     const title = node('div', '')
     title.append(
       node(

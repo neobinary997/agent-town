@@ -27,13 +27,18 @@ export async function probe(origin, { request = fetch, compare = false } = {}) {
   const html = await get('/', /^text\/html\b/i)
   const [script, style] = entries(html.toString())
   await Promise.all([get(script, /^(text|application)\/javascript\b/i), get(style, /^text\/css\b/i)])
+  for (const id of ['square', 'coast']) {
+    const atlas = await get('/maps/people-' + id + '.webp', /^image\/webp\b/i)
+    if (atlas.toString('ascii', 8, 12) !== 'WEBP') throw Error('居民图集格式错误 ' + id)
+  }
   for (const area of ['square', 'bay', 'farm', 'harbor']) {
     const base = '/maps/' + area
-    const [data, image] = await Promise.all([
+    const [data, image, night] = await Promise.all([
       get(base + '.tmj', /^application\/json\b/i),
       get(base + '.webp', /^image\/webp\b/i),
+      get(base + '-night.webp', /^image\/webp\b/i),
     ])
-    if (!Array.isArray(JSON.parse(data).layers) || image.toString('ascii', 8, 12) !== 'WEBP')
+    if (!Array.isArray(JSON.parse(data).layers) || [image, night].some((file) => file.toString('ascii', 8, 12) !== 'WEBP'))
       throw Error('地图数据格式错误 ' + area)
   }
 

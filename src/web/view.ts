@@ -12,16 +12,18 @@ import {
   type Point,
 } from '../shared/geography.ts'
 import { LiveTown } from './live.ts'
-import { makeResidentSheet, residents } from './residents.ts'
+import { atlases, frameHeight, frameWidth, pose, residentFrames, residents } from './residents.ts'
 import { Atmosphere } from './ambient.ts'
-import { pixel } from './icons.ts'
+import { icon } from './icons.ts'
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(n, max))
 const maps = Object.keys(origins) as Area[]
-const embedded: Partial<Record<Area, { map: Layout; image: string }>> = JSON.parse(
-  document.getElementById('offline')?.textContent || '{}',
-)
-export const background = (area: Area) => embedded[area]?.image ?? './maps/' + area + '.webp'
+const embedded: {
+  maps: Record<Area, { map: Layout; image: string; night: string }>
+  residents: Record<string, string>
+} | null = JSON.parse(document.getElementById('offline')?.textContent || 'null')
+export const background = (area: Area, night = false) =>
+  embedded?.maps[area][night ? 'night' : 'image'] ?? './maps/' + area + (night ? '-night' : '') + '.webp'
 export const el = <T extends HTMLElement = HTMLElement>(selector: string) =>
   document.querySelector<T>(selector)!
 
@@ -31,7 +33,7 @@ interface Pawn {
   speech: HTMLDivElement
   shadow: Phaser.GameObjects.Ellipse
   sprite: Phaser.GameObjects.Image
-  heart: HTMLCanvasElement
+  heart: HTMLElement
 }
 export class TownScene extends Phaser.Scene {
   sim!: Town | LiveTown
@@ -45,6 +47,8 @@ export class TownScene extends Phaser.Scene {
   private readonly worldWidth = W * 2
   private readonly worldHeight = H * 2
   land!: Phaser.GameObjects.Image
+  private night?: Phaser.GameObjects.Image
+  private miniDark = false
   effects!: Atmosphere
   area: Area = 'square'
   tracked = -1
@@ -55,6 +59,10 @@ export class TownScene extends Phaser.Scene {
   private zoomTarget = 1
   private baseZoom = 1
   private people: Pawn[] = []
+  private labels = el('#labels')
+  readonly portraits: string[] = []
+  private viewport = { width: 0, height: 0 }
+  private density = 1
   private clickedMap = false
   private mini = el<HTMLCanvasElement>('#mini')
   private miniTerrain = document.createElement('canvas')
@@ -70,30 +78,35 @@ export class TownScene extends Phaser.Scene {
       el<HTMLProgressElement>('progress').value = n
     })
     this.load.on('loaderror', () => {
-      el('#loading b').textContent = '地图加载失败，请刷新重试'
+      el('#loading b').textContent = '小镇加载失败，请刷新重试'
     })
     for (const a of maps) {
-      this.load.json(a, embedded[a]?.map ?? './maps/' + a + '.tmj')
+      this.load.json(a, embedded?.maps[a].map ?? './maps/' + a + '.tmj')
       this.load.image(a, background(a))
     }
+    for (const id of this.watching ? [atlases[0]] : atlases)
+      this.load.image('people-' + id, embedded?.residents[id] ?? './maps/people-' + id + '.webp')
   }
   create() {
+    if (this.load.totalFailed) return
     const data = Object.fromEntries(maps.map((a) => [a, this.cache.json.get(a)])) as Record<Area, Layout>
     if (this.watching) this.live = new LiveTown(new WorldStreets(data))
     this.mini.setAttribute('aria-label', '全镇缩略图，拖动可移动视角')
     this.sim = this.live ?? new Town(data, origins)
-    this.land = this.add.image(0, 0, this.worldMap()).setOrigin(0)
+    this.land = this.worldMap(false)
     this.miniTerrain.width = this.mini.width
     this.miniTerrain.height = this.mini.height
     this.drawMiniTerrain()
     this.effects = new Atmosphere(this)
     this.people = residents.slice(0, this.watching ? 3 : residents.length).map((r, index) => {
-      const sheet = makeResidentSheet(index)
+      const source = this.textures.get('people-' + atlases[Math.floor(index / 5)]).getSourceImage()
+      const { sheet, portrait } = residentFrames(source as HTMLImageElement, index)
+      this.portraits.push(portrait)
       const texture = this.textures.addCanvas(r.id, sheet)!
-      for (let i = 0; i < 16; i++) texture.add(i, 0, (i % 4) * 32, Math.floor(i / 4) * 40, 32, 40)
-      texture.setFilter(Phaser.Textures.FilterMode.NEAREST)
-      const sprite = this.add.image(0, 0, r.id, 0).setOrigin(0.5, 0.95)
-      const shadow = this.add.ellipse(0, 0, 38, 11, 0x402524, 0.31).setDepth(1)
+      for (let i = 0; i < sheet.width / frameWidth; i++)
+        texture.add(i, 0, i * frameWidth, 0, frameWidth, frameHeight)
+      const sprite = this.add.image(0, 0, r.id, 0).setOrigin(0.5, 0.98)
+      const shadow = this.add.ellipse(0, 0, 28, 8, 0x261e1d, 0.34).setDepth(1)
       const label = document.createElement('div')
       label.className = 'actor'
       const chip = document.createElement('button')
@@ -106,29 +119,48 @@ export class TownScene extends Phaser.Scene {
       speech.className = 'bubble'
       speech.hidden = true
       speech.append(document.createElement('span'))
-      const heart = pixel('heart')
+      const heart = document.createElement('i')
+      heart.innerHTML = icon('heart')
       heart.className = 'heart'
       heart.hidden = true
       label.append(chip, speech, heart)
-      el('#labels').append(label)
+      this.labels.append(label)
       return { sprite, shadow, label, chip, speech, heart }
     })
+    for (const id of atlases) {
+      if (this.textures.exists('people-' + id)) this.textures.remove('people-' + id)
+    }
     this.resize()
-    this.scale.on('resize', () => this.resize())
+    window.addEventListener('resize', this.resize)
+    this.events.once('shutdown', () => window.removeEventListener('resize', this.resize))
     this.bindCamera()
     this.onReady()
     this.update(0, 0)
     el('#loading').hidden = true
     el('#hud').hidden = false
+    // The simulation opens in daylight. Fetch the second layer after the HUD
+    // is usable. Live and recorded walks have no day/night clock.
+    if (!this.watching) {
+      for (const area of maps) this.load.image(area + '-night', background(area, true))
+      this.load.once('complete', () => {
+        if (maps.every((area) => this.textures.exists(area + '-night'))) {
+          this.night = this.worldMap(true).setAlpha(0)
+          this.effectLast = -1
+        }
+      })
+      this.load.start()
+    }
   }
-  private worldMap() {
+  private worldMap(night: boolean) {
+    const suffix = night ? '-night' : ''
     const map = document.createElement('canvas')
     map.width = this.worldWidth
     map.height = this.worldHeight
     const ctx = map.getContext('2d')!
-    const source = (area: Area) => this.textures.get(area).getSourceImage() as HTMLImageElement
+    const source = (area: Area) => this.textures.get(area + suffix).getSourceImage() as HTMLImageElement
     for (const area of maps) ctx.drawImage(source(area), origins[area].x, origins[area].y)
-    this.joins(ctx, source('square'))
+    this.joins(ctx, source('square'), source('harbor'))
+    for (const area of maps) this.textures.remove(area + suffix)
     // Blend the road surfaces and the water where neighboring tiles meet.
     for (const [x, y, width, height] of [
       [W - 12, 484, 24, 72],
@@ -150,11 +182,12 @@ export class TownScene extends Phaser.Scene {
       }
       ctx.putImageData(strip, x, y)
     }
-    this.textures.addCanvas('town', map)
-    return 'town'
+    const key = 'town' + suffix
+    this.textures.addCanvas(key, map)
+    return this.add.image(0, 0, key).setOrigin(0).setDepth(night ? -1 : -2)
   }
 
-  private joins(ctx: CanvasRenderingContext2D, trees: HTMLImageElement) {
+  private joins(ctx: CanvasRenderingContext2D, trees: HTMLImageElement, harbor: HTMLImageElement) {
     // Draw crowns across the edge of the districts. The three road exits stay clear.
     let seed = 27
     const noise = () => (seed = (seed * 48271) % 2147483647) / 2147483647
@@ -171,7 +204,7 @@ export class TownScene extends Phaser.Scene {
       ctx.closePath()
       ctx.clip()
       const [cx, cy, radius] =
-        noise() < 0.12 ? [293, 698, 45] : noise() < 0.5 ? [395, 774, 25] : [1137, 944, 22]
+        noise() < 0.12 ? [286, 701, 37] : noise() < 0.5 ? [397, 780, 23] : [414, 64, 36]
       ctx.drawImage(
         trees,
         cx - radius,
@@ -197,25 +230,18 @@ export class TownScene extends Phaser.Scene {
     // A short diagonal stone stair from the shipyard to the coastal lane.
     ctx.save()
     ctx.translate(W - 26, H + 485)
-    ctx.rotate(-0.48)
-    ctx.lineJoin = 'round'
-    for (let j = -2; j <= 8; j++) {
-      const x = j * 10
-      ctx.fillStyle = '#875138'
-      ctx.fillRect(x - 1, -29, 12, 58)
-      ctx.fillStyle = '#d69668'
-      ctx.fillRect(x, -27, 10, 54)
-      for (const y of [-24, -8, 8]) {
-        ctx.fillStyle = '#ffe3b6'
-        ctx.fillRect(x, y, 8, 15)
-        ctx.fillStyle = '#facd97'
-        ctx.fillRect(x + 2, y + 2, 6, 13)
-      }
-    }
+    ctx.rotate(Math.PI / 2 - 0.48)
+    ctx.drawImage(harbor, 199, 600, 78, 68, -30, -83, 60, 113)
     ctx.restore()
   }
-  private resize() {
-    const { width, height } = this.scale
+  private resize = () => {
+    // Keep the DOM, gestures and the camera model in CSS pixels. Only the
+    // backing buffer and Phaser zoom use physical pixels, capped for large screens.
+    const { clientWidth: width, clientHeight: height } = el('#world')
+    if (!width || !height) return
+    this.viewport = { width, height }
+    this.density = Math.max(1, Math.min(devicePixelRatio, 2, Math.sqrt(5_000_000 / (width * height))))
+    this.scale.resize(Math.round(width * this.density), Math.round(height * this.density))
     this.baseZoom = Math.max(width / W, height / H)
     this.k = this.zoomTarget = this.baseZoom * (width < 720 ? 1 : 1.09)
     this.miniLast = -1
@@ -241,7 +267,7 @@ export class TownScene extends Phaser.Scene {
     this.onSelection()
   }
   get limits() {
-    const low = Math.max(this.scale.width / this.worldWidth, this.scale.height / this.worldHeight)
+    const low = Math.max(this.viewport.width / this.worldWidth, this.viewport.height / this.worldHeight)
     return { low, high: Math.max(2.4, this.baseZoom * 2.35) }
   }
   zoom(factor: number) {
@@ -254,7 +280,7 @@ export class TownScene extends Phaser.Scene {
     this.autoFocus = true
     this.lastFocus = ''
     this.center = { x: 768, y: 515 }
-    this.zoomTarget = this.baseZoom * (this.scale.width < 720 ? 1 : 1.09)
+    this.zoomTarget = this.baseZoom * (this.viewport.width < 720 ? 1 : 1.09)
   }
   focusPlace(key: string) {
     if (!this.live) return
@@ -266,8 +292,8 @@ export class TownScene extends Phaser.Scene {
   projectPlace(key: string): Point {
     const { x, y } = this.live!.streets.get(key)
     return {
-      x: this.scale.width / 2 + (x - this.center.x) * this.k,
-      y: this.scale.height / 2 + (y - this.center.y) * this.k,
+      x: this.viewport.width / 2 + (x - this.center.x) * this.k,
+      y: this.viewport.height / 2 + (y - this.center.y) * this.k,
     }
   }
   private bindCamera() {
@@ -350,8 +376,11 @@ export class TownScene extends Phaser.Scene {
   }
   private drawMiniTerrain() {
     const ctx = this.miniTerrain.getContext('2d')!
+    this.miniDark = this.isDark && !!this.night
+    const terrain = this.miniDark ? this.night! : this.land
+    ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(
-      this.land.texture.getSourceImage() as HTMLImageElement,
+      terrain.texture.getSourceImage() as HTMLCanvasElement,
       0,
       0,
       this.mini.width,
@@ -365,14 +394,14 @@ export class TownScene extends Phaser.Scene {
     ctx.drawImage(this.miniTerrain, 0, 0)
     const x = (this.center.x * w) / this.worldWidth,
       y = (this.center.y * h) / this.worldHeight
-    const width = (this.scale.width * w) / this.worldWidth / this.k,
-      height = (this.scale.height * h) / this.worldHeight / this.k
+    const width = (this.viewport.width * w) / this.worldWidth / this.k,
+      height = (this.viewport.height * h) / this.worldHeight / this.k
     ctx.beginPath()
     ctx.rect(0, 0, w, h)
     ctx.rect(x - width / 2, y - height / 2, width, height)
-    ctx.fillStyle = '#301e1b88'
+    ctx.fillStyle = '#071b20a3'
     ctx.fill('evenodd')
-    ctx.strokeStyle = '#fffbd8'
+    ctx.strokeStyle = '#f6ddab'
     ctx.lineWidth = 4
     ctx.strokeRect(x - width / 2 + 2, y - height / 2 + 2, width - 4, height - 4)
     for (const a of this.sim.actors) {
@@ -389,7 +418,7 @@ export class TownScene extends Phaser.Scene {
   }
   private drawActor(a: Actor) {
     const { sprite, shadow, label, chip, speech, heart } = this.people[a.index]
-    const { width, height } = this.scale
+    const { width, height } = this.viewport
     // Let walkers pass on their right without moving the meeting markers.
     let dx = 0,
       dy = 0
@@ -406,8 +435,8 @@ export class TownScene extends Phaser.Scene {
       footY = a.y + clamp(dy, -19, 19)
     const x = Math.round(width / 2 + (footX - this.center.x) * this.k)
     const y = Math.round(height / 2 + (footY - this.center.y) * this.k)
-    const scale = clamp(1.57, 1.06 / this.k, 2.2 / this.k)
-    const size = Math.round(36 * scale * this.k)
+    const size = Math.round(clamp(62 * this.k, 29, 106))
+    const scale = size / this.k / frameHeight
     const visible = x >= -8 && x <= width + 8 && y >= 0 && y < height + size
     label.hidden = !visible
     sprite.setVisible(visible)
@@ -419,19 +448,21 @@ export class TownScene extends Phaser.Scene {
       chip.firstElementChild!.textContent = name
       chip.setAttribute('aria-label', '跟随' + name)
     }
-    const step = a.moving ? Math.floor(a.step / 8) % 4 : 0
+    const { frame, flip } = pose(a.direction, a.moving, a.step)
+    const lift = a.moving ? 1.4 * Math.abs(Math.sin((a.step * Math.PI) / 24)) : 0
     sprite
-      .setPosition(footX, footY)
+      .setPosition(footX, footY - lift)
       .setScale(scale)
-      .setFrame(a.direction * 4 + step)
+      .setFrame(frame)
+      .setFlipX(flip)
       .setDepth(100 + footY)
-    shadow.setPosition(footX, footY - 1).setScale(scale / 1.57)
+    shadow.setPosition(footX - 3, footY - 1).setScale((scale * frameHeight) / 62)
     label.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)'
     label.style.setProperty('--size', size + 'px')
     label.style.zIndex = String(Math.floor(y) + (a.line ? 2000 : 0) + (selected ? 1000 : 0))
     label.classList.toggle('active', selected)
     chip.setAttribute('aria-pressed', String(selected))
-    speech.hidden = !a.line || y < size + 60
+    speech.hidden = !a.line || y < size + 60 || (this.k < 0.5 && !selected)
     const words = speech.firstElementChild as HTMLSpanElement
     if (a.line && words.textContent !== a.line) words.textContent = a.line
     if (!speech.hidden) {
@@ -462,7 +493,7 @@ export class TownScene extends Phaser.Scene {
         }
       }
     }
-    const { width, height } = this.scale
+    const { width, height } = this.viewport
     const c = this.center,
       k = (this.k += (this.zoomTarget - this.k) * (1 - Math.exp(-dt * 16)))
     const focus = this.tracked === -1 ? this.movingFocus : this.tracked
@@ -484,7 +515,8 @@ export class TownScene extends Phaser.Scene {
       el('#place').textContent = title
       document.title = '赛博小镇 · ' + title
     }
-    this.cameras.main.setZoom(k).centerOn(c.x, c.y)
+    this.cameras.main.setZoom(k * this.density).centerOn(c.x, c.y)
+    this.labels.classList.toggle('distant', k < 0.62)
     if (this.live) {
       for (const [index, pawn] of this.people.entries()) {
         if (this.live.actors.some((a) => a.index === index)) continue
@@ -495,7 +527,9 @@ export class TownScene extends Phaser.Scene {
     }
     for (const actor of this.sim.actors) this.drawActor(actor)
     if (this.effectLast < 0 || this.sim.elapsed - this.effectLast > 0.032) {
-      this.effects.update(this.sim.elapsed, this.sim.minutes)
+      this.effects.update(this.sim.elapsed, this.sim.minutes, this.night)
+      this.land.setVisible(this.night?.alpha !== 1)
+      if (this.miniDark !== (this.isDark && !!this.night)) this.drawMiniTerrain()
       this.effectLast = this.sim.elapsed
     }
     if (this.miniLast < 0 || time - this.miniLast >= 65) {

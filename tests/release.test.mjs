@@ -73,5 +73,7 @@ test('health checks allow closed rounds but reject anonymous access or a missing
   assert.equal(await probe(origin, { request: site(410) }), '本轮已关闭')
   await assert.rejects(probe(origin, { request: site(200) }), /匿名/)
   await assert.rejects(probe(origin, { request: site(401, '/maps/bay.webp') }), /资源/)
+  await assert.rejects(probe(origin, { request: site(401, '/maps/harbor-night.webp') }), /资源/)
+  await assert.rejects(probe(origin, { request: site(401, '/maps/people-square.webp') }), /资源/)
   assert.throws(() => entries(html.replace('/assets/app.js', '//example.org/assets/app.js')))
 })

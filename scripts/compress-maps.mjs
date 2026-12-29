@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { places } from '../src/shared/geography.ts'
 
-for (const name of Object.keys(places)) {
+for (const name of Object.keys(places).flatMap((area) => [area, area + '-night'])) {
   const base = 'public/maps/' + name
   execFileSync('cwebp', [
     '-quiet',

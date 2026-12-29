@@ -1,7 +1,7 @@
 import { places, type Area } from '../shared/geography.ts'
 import { background, el, type TownScene } from './view.ts'
-import { residents, makePortrait } from './residents.ts'
-import { icon, pixel } from './icons.ts'
+import { residents } from './residents.ts'
+import { icon } from './icons.ts'
 import { cardsFrom, type Card } from '../shared/events.ts'
 import { showBoard } from './postcards.ts'
 import { watchTown } from './watch.ts'
@@ -9,17 +9,13 @@ import { watchTown } from './watch.ts'
 export function bindPanels(game: TownScene) {
   for (const node of document.querySelectorAll<HTMLElement>('[data-icon]'))
     node.innerHTML = icon(node.dataset.icon!)
-  for (const node of document.querySelectorAll<HTMLElement>('[data-pixel]'))
-    node.append(pixel(node.dataset.pixel!))
   const names: Record<string, string> = {
     map: '小镇地图',
     people: '居民名册',
     events: '小镇动态',
     board: '公告栏',
   }
-  const portraits = residents
-    .slice(0, game.watching ? 3 : residents.length)
-    .map((_, id) => makePortrait(id).toDataURL())
+  const portraits = game.portraits
   const residentName = (index: number) => (game.live ? game.live.names[index] : residents[index].name)
   const displayName = (index: number) =>
     residentName(index) + ' · ' + (game.live ? 'Agent' : residents[index].role)
@@ -73,7 +69,7 @@ export function bindPanels(game: TownScene) {
               '" data-area="' +
               key +
               '"><img alt="" src="' +
-              background(key) +
+              background(key, game.isDark) +
               '"><div><strong>' +
               places[key] +
               '</strong><small>' +
@@ -223,8 +219,11 @@ export function bindPanels(game: TownScene) {
     if (el('#time').textContent !== sim.clock) el('#time').textContent = sim.clock
     if (game.isDark !== night) {
       night = game.isDark
-      el('#sky i').replaceChildren(pixel(night ? 'moon' : 'sun'))
+      el('#sky i').innerHTML = icon(night ? 'moon' : 'sun')
       btn('sky').setAttribute('aria-label', night ? '切换到白天' : '切换到夜晚')
+      for (const row of contents.querySelectorAll<HTMLElement>('[data-area]')) {
+        row.querySelector('img')!.src = background(row.dataset.area as Area, night)
+      }
     }
     btn('minus').disabled = game.k < game.limits.low + 0.001
     btn('plus').disabled = game.k > game.limits.high - 0.001

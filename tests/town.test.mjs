@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { places, Streets } from '../src/shared/geography.ts'
 import { Town } from '../src/web/simulation.ts'
-import { residents } from '../src/web/residents.ts'
+import { atlases, pose, residents } from '../src/web/residents.ts'
 
 const read = (name) => readFileSync(new URL('../public/maps/' + name, import.meta.url))
 const data = Object.fromEntries(Object.keys(places).map((key) => [key, JSON.parse(read(key + '.tmj'))]))
@@ -12,12 +12,14 @@ test('场景范围、步行路线与 Tiled 对象一致，所有路口两两可�
   for (const [id, map] of Object.entries(data)) {
     const file = map.layers.find((l) => l.type === 'imagelayer').image
     assert.equal(file, id + '.png')
-    const image = read(file)
-    assert.equal(image.readUInt32BE(16), map.width * map.tilewidth)
-    assert.equal(image.readUInt32BE(20), map.height * map.tileheight)
-    const webp = read(id + '.webp')
-    assert.equal(webp.toString('ascii', 8, 12), 'WEBP')
-    assert.ok(webp.length < image.length)
+    for (const base of [id, id + '-night']) {
+      const image = read(base + '.png')
+      assert.equal(image.readUInt32BE(16), map.width * map.tilewidth)
+      assert.equal(image.readUInt32BE(20), map.height * map.tileheight)
+      const webp = read(base + '.webp')
+      assert.equal(webp.toString('ascii', 8, 12), 'WEBP')
+      assert.ok(webp.length < image.length)
+    }
     const roads = new Streets(map)
     const nodes = [...roads.nodes.values()]
     for (const a of nodes)
@@ -28,6 +30,22 @@ test('场景范围、步行路线与 Tiled 对象一致，所有路口两两可�
         for (let i = 1; i < route.length; i++) assert.ok(route[i].links.includes(route[i - 1]))
       }
   }
+})
+
+test('居民图集保留透明通道和裁切尺寸，行走方向与路网一致', () => {
+  assert.equal(atlases.length * 5, residents.length)
+  for (const id of atlases) {
+    const atlas = read('people-' + id + '.webp')
+    // The VP8X canvas stores 24-bit little-endian dimensions minus one.
+    assert.equal(atlas.toString('ascii', 8, 16), 'WEBPVP8X')
+    assert.ok(atlas[20] & 0x10)
+    assert.equal(atlas.readUIntLE(24, 3) + 1, 1024)
+    assert.equal(atlas.readUIntLE(27, 3) + 1, 1536)
+  }
+  assert.deepEqual(pose(0, false, 19), { frame: 0, flip: false })
+  assert.deepEqual(pose(1, false, 19), { frame: 2, flip: true })
+  assert.deepEqual(pose(2, true, 19), { frame: 3, flip: false })
+  assert.equal(pose(3, true, 30).frame, 4)
 })
 
 test('十位居民会移动、相遇和回应，对话后会继续出发', () => {

@@ -35,14 +35,7 @@ const details = {
       [506, 340],
       [1021, 339],
     ],
-    chimneys: [
-      [476, 139],
-      [1027, 36],
-      [85, 751],
-      [1085, 782],
-      [1444, 770],
-      [155, 262],
-    ],
+    chimneys: [[471, 134], [1027, 36], [85, 744], [1093, 772], [1463, 762], [155, 262]],
     water: [
       [1184, 16, 91, 59],
       [1201, 169, 49, 108],
@@ -106,11 +99,7 @@ const details = {
       [458, 335],
       [573, 765],
     ],
-    chimneys: [
-      [445, 207],
-      [1031, 39],
-      [553, 645],
-    ],
+    chimneys: [],
     water: [
       [1035, 770, 194, 148],
       [1229, 874, 88, 43],
@@ -161,12 +150,13 @@ export class Atmosphere {
       () => scene.add.image(0, 0, 'light').setDepth(3100).setVisible(false),
     )
   }
-  update(t: number, minutes: number) {
+  update(t: number, minutes: number, night?: Phaser.GameObjects.Image) {
     const g = this.drawing
     const hour = minutes / 60,
       sun = Math.min(1, Math.max(0, Math.min((hour - 5) / 2, (20 - hour) / 2)))
-    this.veil.setAlpha(0.57 * (1 - sun))
-    this.evening.setAlpha(Math.sin(Math.PI * sun) * 0.23)
+    night?.setAlpha(1 - sun)
+    this.veil.setAlpha((night ? 0.04 : 0.57) * (1 - sun))
+    this.evening.setAlpha(Math.sin(Math.PI * sun) * 0.14)
     g.clear()
     const areas = Object.keys(origins) as Area[]
     let light = 0
@@ -177,7 +167,7 @@ export class Atmosphere {
         lamp.setVisible(sun < 1)
         lamp
           .setPosition(pos[0] + x, pos[1] + y)
-          .setAlpha((1 - sun) * (0.94 + Math.sin(t * 4 + light) * 0.055))
+          .setAlpha((1 - sun) * ((night ? 0.17 : 0.94) + Math.sin(t * 2 + light) * 0.03))
       }
       g.save()
       g.translateCanvas(x, y)
@@ -197,14 +187,14 @@ export class Atmosphere {
         const a = x + Math.floor(w * ((i * 0.417 + n * 0.39) % 1)),
           b = y + Math.floor(h * ((i * 0.938 + n * 0.85) % 1))
         const intensity = Math.sin(Math.PI * f)
-        g.fillStyle(0xf2ffff, intensity * 0.92).fillRect(a - 4, b, 7, 2)
-        if (intensity > 0.84) g.fillRect(a - 1, b - 3, 2, 8)
+        g.fillStyle(0xf2ffff, intensity * (0.28 + sun * 0.32))
+          .fillEllipse(a, b, 2 + intensity * 4, 1.2)
       }
     }
     for (const [x, y] of data.chimneys)
       for (let j = 0; j < 4; j++) {
         const p = (t * 0.32 + j / 4 + x * 0.03) % 1
-        g.fillStyle(0xfff9f4, (1 - p) * 0.68).fillCircle(
+        g.fillStyle(0xfff9f4, (1 - p) * 0.14).fillCircle(
           x + p * 22 + 3 * Math.sin(t + p * 9),
           y - p * 53,
           4 + p * 7,
@@ -215,9 +205,8 @@ export class Atmosphere {
         const f = (t * 0.1 + i * 0.247 + x / 96) % 1
         const ax = Math.floor(x + ((i * 47) % 100) - 40 + f * 73 + 15 * Math.sin(i + t * 1.4)),
           ay = Math.floor(y + f * 160)
-        g.fillStyle(i % 2 ? 0xffd1dd : 0xffaab7, Math.sin(Math.PI * f))
-          .fillRect(ax, ay, 4, 3)
-          .fillRect(ax + 2, ay - 2, 3, 2)
+        g.fillStyle(i % 2 ? 0xffd1dd : 0xffaab7, Math.sin(Math.PI * f) * (0.3 + sun * 0.52))
+          .fillEllipse(ax, ay, 2 + 2 * Math.abs(Math.cos(f * 17)), 2)
       }
     if (area === 'square') {
       for (let i = 0; i < 24; i++) {
@@ -226,20 +215,20 @@ export class Atmosphere {
           y = 469 + Math.sin(a) * 12,
           f = (t * 1.12 + i * 0.173) % 1
         if (i > 12 && i < 21) continue
-        g.fillStyle(0xe6ffff, 0.83).fillRect(x + Math.cos(a) * f * 6, y + f * f * 49, 2, 2 + f * 5)
+        g.fillStyle(0xe6ffff, 0.35).fillEllipse(x + Math.cos(a) * f * 6, y + f * f * 49, 1, 2 + f * 4)
       }
       for (let i = 0; i < 8; i++) {
         const f = (t * 0.84 + i * 0.73) % 1,
           x = 728 + ((i * 31) % 87),
           y = 510 + ((i * 19) % 23)
-        g.lineStyle(1.6, 0xc4ffff, 0.9 * (1 - f)).strokeEllipse(x, y, 4 + 15 * f, 2 + 6 * f)
+        g.lineStyle(1, 0xc4ffff, 0.52 * (1 - f)).strokeEllipse(x, y, 4 + 15 * f, 2 + 6 * f)
       }
     }
     if (sun < 1)
       for (let i = 0; i < 65; i++) {
         const x = ((i * 71.49) % 1536) + Math.sin(t + i) * 9,
           y = ((i * 157.87) % 970) + 26 + Math.cos(t * 0.8 + i) * 7
-        g.fillStyle(0xfff589, (1 - sun) * (0.5 + 0.5 * Math.sin(i + t * 2))).fillRect(x, y, 4, 4)
+        g.fillStyle(0xffedba, (1 - sun) * (0.3 + 0.3 * Math.sin(i + t * 2))).fillCircle(x, y, 1.2)
       }
   }
 }

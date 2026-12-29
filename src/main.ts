@@ -8,9 +8,9 @@ bindPanels(game)
 new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'world',
-  backgroundColor: '#88b878',
+  backgroundColor: '#142726',
   banner: false,
-  scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+  scale: { mode: Phaser.Scale.NONE, width: '100%', height: '100%' },
   render: { antialias: true, roundPixels: false },
   audio: { noAudio: true },
   input: { keyboard: false, mouse: false, touch: false },

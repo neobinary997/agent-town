@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#efe0b4" />
+    <meta name="theme-color" content="#142726" />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%23f09142' stroke='%235b361f' d='M3 9h14v9H3z'/%3E%3Cpath fill='%23e45840' stroke='%235b361f' d='M1 10L10 1l9 9z'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20aria-hidden%3D%22true%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22none%22%20stroke%3D%22%23e6c991%22%20stroke-width%3D%221.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%226%22%20fill%3D%22%23142726%22%20stroke%3D%22none%22%2F%3E%3Cpath%20d%3D%22M2%2035h36M4%2035V22h10m12%200h10v13M3%2022l4-7h7m12%200h7l4%207M14%2035V11h12v24M13%2011l7-9%207%209M20%202V1M23.5%2017a3.5%203.5%200%201%201-7%200%203.5%203.5%200%201%201%207%200ZM20%2015v2l1.5%201M17%2035v-6a3%203%200%200%201%206%200v6M8%2026v4m3-4v4m18-4v4m3-4v4M14%2023h12M5%2038h30%22%2F%3E%3C%2Fsvg%3E"
     />
     <title>赛博小镇 · 中央广场</title>
   </head>
@@ -14,13 +14,13 @@
     <main id="world" aria-label="小镇实景"></main>
     <div id="labels"></div>
     <div id="hud" hidden>
-      <button id="board-pin" class="town-pin" hidden><i data-pixel="letter"></i><span>公告栏</span></button>
+      <button id="board-pin" class="town-pin" hidden><i data-icon="letter"></i><span>公告栏</span></button>
       <button id="gallery-pin" class="town-pin" hidden>
-        <i data-pixel="letter"></i><span>桥边展柜</span>
+        <i data-icon="letter"></i><span>桥边展柜</span>
       </button>
       <header>
         <button id="brand" class="frame" aria-label="切换小镇区域">
-          <span data-pixel="house"></span>
+          <span data-icon="house"></span>
           <span><strong>赛博小镇</strong><span id="place">中央广场</span><i data-icon="down"></i></span>
         </button>
         <div class="tools">
@@ -30,7 +30,7 @@
           </div>
           <div class="frame clock">
             <button id="sky" aria-label="切换到夜晚" title="切换昼夜">
-              <i data-pixel="sun"></i><time id="time">10:10</time>
+              <i data-icon="sun"></i><time id="time">10:10</time>
             </button>
             <span class="rule"></span>
             <button id="pause" aria-label="暂停模拟" title="暂停或继续（空格）">
@@ -44,19 +44,19 @@
         </div>
       </header>
       <nav class="frame" aria-label="小镇功能">
-        <button data-pane="map" aria-label="小镇地图"><i data-pixel="map"></i>地图</button>
+        <button data-pane="map" aria-label="小镇地图"><i data-icon="map"></i>地图</button>
         <span class="rule"></span>
-        <button data-pane="people" aria-label="居民名册"><i data-pixel="people"></i>居民</button>
+        <button data-pane="people" aria-label="居民名册"><i data-icon="people"></i>居民</button>
         <span class="rule"></span>
         <button data-pane="events" aria-label="小镇动态">
-          <i data-pixel="book"></i>动态<span id="unread" hidden></span>
+          <i data-icon="book"></i>动态<span id="unread" hidden></span>
         </button>
         <span class="rule board-rule" hidden></span>
         <button data-pane="board" aria-label="公告栏与共同创作" hidden>
-          <i data-pixel="letter"></i>公告栏<span id="board-unread" hidden></span>
+          <i data-icon="letter"></i>公告栏<span id="board-unread" hidden></span>
         </button>
       </nav>
-      <button id="new-post" class="frame" hidden><i data-pixel="letter"></i><span></span></button>
+      <button id="new-post" class="frame" hidden><i data-icon="letter"></i><span></span></button>
       <div id="selection" class="frame" hidden>
         <img alt="" />
         <div><b></b><span></span></div>
@@ -87,7 +87,7 @@
       </section>
     </div>
     <div id="loading">
-      <span data-pixel="house"></span><b>赛博小镇</b><progress max="1" value="0"></progress>
+      <span data-icon="house"></span><b>赛博小镇</b><progress max="1" value="0"></progress>
     </div>
     <noscript>请启用 JavaScript 以浏览小镇。</noscript>
     <script type="module" src="/src/main.ts"></script>

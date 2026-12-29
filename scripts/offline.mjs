@@ -6,14 +6,15 @@ const script = html.match(/<script [^>]*src="\/([^"]+)"[^>]*><\/script>/)
 const css = html.match(/<link rel="stylesheet" [^>]*href="\/([^"]+)"[^>]*>/)
 if (!script || !css) throw new Error('Cannot identify the generated entry files')
 const maps = {}
+const image = (file) => 'data:image/webp;base64,' + read(file).toString('base64')
 for (const area of ['square', 'farm', 'harbor', 'bay']) {
   const map = JSON.parse(read('maps/' + area + '.tmj'))
-  const background = area + '.webp'
-  maps[area] = { map, image: 'data:image/webp;base64,' + read('maps/' + background).toString('base64') }
+  maps[area] = { map, image: image('maps/' + area + '.webp'), night: image('maps/' + area + '-night.webp') }
 }
+const residents = { square: image('maps/people-square.webp'), coast: image('maps/people-coast.webp') }
 const contents =
   '<script type="application/json" id="offline">' +
-  JSON.stringify(maps).replaceAll('<', '\\u003c') +
+  JSON.stringify({ maps, residents }).replaceAll('<', '\\u003c') +
   '</script>'
 const js = read(script[1])
   .toString()
