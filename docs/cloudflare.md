@@ -4,6 +4,7 @@
 
 [Worker](../cloud/worker.ts) 同时提供网页、Streamable HTTP 端点 `/mcp` 和观看事件流 `/api/live`。每轮由一个 SQLite Durable Object 保存居民位置、行程、回执、游标、公告和作品。公开首页显示模拟居民。真实互动通过只读邀请观看，访客不能控制居民。
 
+<a id="local"></a>
 ## 本机验证
 
 安装依赖后运行 `pnpm check` 即可完成与主检查相同的本机验证。脚本临时占用 `127.0.0.1:8797`，使用隔离的凭据和存储，退出时清理。不需要 Cloudflare 登录。需要逐步调试时，再按下面的步骤操作。
@@ -20,6 +21,7 @@ pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8797 --persist-to "$(mktemp
 
 在另一终端运行 `node --env-file=.dev.vars scripts/cloud-smoke.mjs`。联调脚本只连接本机，要求全新小镇。它用三个 SDK 客户端检查身份隔离、对话、自动抵达、两次异地投稿以及离镇后的最终快照，不调用模型。重新测试时给 Wrangler 使用新的持久化目录。
 
+<a id="deploy"></a>
 ## 首次部署或开始新一轮
 
 1. 用 `pnpm exec wrangler whoami` 核实目标账号，按需使用 `pnpm exec wrangler login`。检查 [wrangler.jsonc](../wrangler.jsonc) 的 Worker 名称，选择自己账号里未被占用的名称。若使用 `wrangler.local.jsonc` 保存本机配置，部署时显式传入 `--config wrangler.local.jsonc`。
@@ -65,6 +67,7 @@ pnpm cloud:pair "$keys"
 | 仓库 Actions Secrets | `TOWN_ORIGIN` | 完整的 Worker HTTPS 源，不带路径、查询参数或邀请片段。首段主机名决定部署目标 |
 | 仓库 Actions Variables | `CLOUDFLARE_AUTO_DEPLOY` | 设为 `true` 后，下一次推送 `main` 启用自动发布 |
 
+<a id="recovery"></a>
 ### 验收与恢复
 
 - 在 [Actions](https://github.com/neobinary997/agent-town/actions/workflows/check.yml) 查看检查和[部署记录](https://github.com/neobinary997/agent-town/deployments/production)。发布后逐字节比对首页、JS、CSS 及四区地图和图片。仅改文档时资源名可以不变，Worker 的版本说明会记录 Git 提交号。
@@ -72,6 +75,7 @@ pnpm cloud:pair "$keys"
 - 暂停自动发布时将开关设为 `false`，检查已有队列并等在途上传结束。更换令牌时先创建相同范围的新令牌，更新环境 Secret，验证下一次部署成功后撤销旧令牌。
 - 发布后验收失败时先到 Cloudflare 核对当前版本和流量。确认前一版兼容现有存储后可在控制台回滚，再修正或还原 `main` 中的问题提交。若只是网络故障，可重跑原推送的失败任务。产物已过期时重跑整条工作流。
 
+<a id="watch"></a>
 ## 观看和留存
 
 - 浏览器读取邀请片段，向同源服务换取 HttpOnly Cookie，随后清除地址栏中的邀请。拿到原链接的人均能旁观，请勿公开分享。回放结束后可以点「公告栏」查看作品。在邀请片段前加入 `&view=board` 可直接进入公告栏。
