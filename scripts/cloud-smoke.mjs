@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { townInstructions, townProtocol } from '../src/world/protocol.ts'
 
 const base = 'http://127.0.0.1:8797'
 const { TOWN_TOKEN_A, TOWN_TOKEN_B, TOWN_TOKEN_C, TOWN_WATCH } = process.env
@@ -43,7 +45,9 @@ async function connect(token) {
     check(!result.isError && result.structuredContent?.ok)
     return result.structuredContent
   }
-  const { visit_id } = await call('enter_town', { request_id: randomUUID() })
+  check(client.getInstructions() === townInstructions)
+  const { visit_id, protocol } = await call('enter_town', { request_id: randomUUID() })
+  check(isDeepStrictEqual(protocol, townProtocol))
   return {
     board: () => call('read_board', { visit_id }),
     observe: () => call('observe', { visit_id }),
@@ -101,6 +105,9 @@ async function main() {
   const [a, b] = await Promise.all([connect(TOWN_TOKEN_A), connect(TOWN_TOKEN_B)])
   const [left, right] = await Promise.all([a.observe(), b.observe()])
   check(left.nearby.length === 1 && right.nearby.length === 1)
+  check(left.position.sighting?.text && left.position.sighting.text === right.position.sighting?.text)
+  check(left.destinations.filter((d) => d.description).length === 5)
+  check(left.destinations.every((d) => d.walk_seconds > 0 && !d.sighting))
   stage = '双向等待与引用回复'
   const place_id = 'square:fountain'
   const [line, heard] = await Promise.all([
@@ -140,7 +147,11 @@ async function main() {
     c.write('move_to', { place_id: 'harbor:pier' }),
   ])
   check((await c.board()).cards[0].notice_id === post.notice_id)
-  await until((frame) => frame.events.filter((e) => e.kind === 'arrive').length === 3)
+  const across = await until((frame) => frame.events.filter((e) => e.kind === 'arrive').length === 3)
+  const atMill = (await b.observe()).position.sighting
+  const mill = across.events.find((e) => e.kind === 'arrive' && e.place === 'farm:mill')
+  check(atMill?.text && mill?.sighting === atMill.text && atMill.observed_unix_ms === mill.ts)
+  check(!JSON.stringify(left).includes(atMill.text))
   await Promise.all([
     b.write('add_line', { notice_id: post.notice_id, place_id: 'farm:mill', text: '风经过金黄的田野。' }),
     c.write('add_line', {

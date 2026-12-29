@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { LiveEvent } from '../shared/events.ts'
+import type { Scenery } from './exploration.ts'
 import type { Authority, Result, Scope, Visit, Write } from './policy.ts'
 
 export type Slot = LiveEvent['slot']
@@ -10,6 +11,7 @@ export type Visible = {
   resident_id: string
   untrusted_name: string
   place_id: string
+  sighting?: { text: string; observed_unix_ms: number }
   untrusted_text?: string
   reply_to_event_id?: string
 }
@@ -30,7 +32,7 @@ type StoredResident = Omit<Resident, 'wait' | 'receipts' | 'lastSaid'> & {
   receipts: [string, Receipt][]
   lastSaid: number | null
 }
-export type WorldSnapshot = { events: LiveEvent[]; residents: StoredResident[] }
+export type WorldSnapshot = { events: LiveEvent[]; residents: StoredResident[]; scenery?: Scenery }
 
 export function storeResident({ wait: _wait, receipts, lastSaid, ...state }: Resident): StoredResident {
   return { ...state, receipts: [...receipts], lastSaid: Number.isFinite(lastSaid) ? lastSaid : null }

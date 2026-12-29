@@ -3,6 +3,7 @@ import roads from '#town-roads'
 import { WorldEngine, type WorldOptions } from '../src/world/engine.ts'
 import { travelTime as duration } from '../src/world/movement.ts'
 import { fail, type Call, type Result } from '../src/world/policy.ts'
+import { townProtocol } from '../src/world/protocol.ts'
 import type { Slot } from '../src/world/residents.ts'
 import { listTools, scopes, type ToolName } from './contract.ts'
 
@@ -34,7 +35,9 @@ export class World extends WorldEngine {
     if (!this.residents[slot]) return fail('VISIT_UNAVAILABLE')
     const validate = validators.get(name)!
     if (!validate.input(args)) return fail('INVALID_ARGUMENT')
-    const result = await this.dispatch(slot, { ...args, name } as Call, signal)
+    const outcome = await this.dispatch(slot, { ...args, name } as Call, signal)
+    // Include the current guide even on retries from older snapshots, without changing stored receipts.
+    const result = name === 'enter_town' && outcome.ok ? { ...outcome, protocol: townProtocol } : outcome
     if (!validate.output(result)) throw new Error('Invalid MCP result for ' + name)
     return result
   }

@@ -6,6 +6,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { World } from '../mcp/world.ts'
 import { serve } from '../mcp/server.ts'
 import { scopes } from '../mcp/contract.ts'
+import { townProtocol } from '../src/world/protocol.ts'
 
 const tokens = [0, 1].map(() => randomBytes(32).toString('base64url'))
 const request_id = () => randomBytes(16).toString('hex')
@@ -19,11 +20,15 @@ async function connect(t, url, slot) {
     }),
   )
   return {
+    instructions: client.getInstructions(),
     tools: async () => (await client.listTools()).tools.map((t) => t.name),
     call: async (name, args = {}) => {
       const result = await client.callTool({ name, arguments: args })
       assert.equal(result.isError, !result.structuredContent.ok)
       assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent)
+      if (name !== 'enter_town' || result.isError) {
+        assert.ok(!('protocol' in result.structuredContent))
+      }
       return result.structuredContent
     },
   }
@@ -37,6 +42,7 @@ test('真实 HTTP MCP 握手、工具发现、双向聊天、实时推送、幂�
   const [a, b] = await Promise.all([connect(t, app.url, 0), connect(t, app.url, 1)])
   assert.equal((await a.tools()).length, 9)
   const enter = await a.call('enter_town', { request_id: request_id() })
+  assert.deepEqual(enter.protocol, townProtocol)
   const va = { visit_id: enter.visit_id }
   const speak = { ...va, request_id: request_id(), place_id, text: '有人在吗？' }
   const repeated = await Promise.all([a.call('say', speak), a.call('say', speak)])
@@ -108,6 +114,16 @@ test('HTTP 层拒绝无凭据、伪造来源、越权写和多余身份字段', 
   assert.equal((await a.tools()).length, 4)
   const invalid = await a.call('enter_town', { request_id: request_id(), owner_id: 'other' })
   assert.equal(invalid.code, 'INVALID_ARGUMENT')
+  const b = await connect(t, app.url, 1)
+  for (const client of [a, b]) {
+    assert.ok(client.instructions.includes(townProtocol.name))
+    assert.ok(client.instructions.includes(townProtocol.version))
+    assert.match(client.instructions, /enter_town/)
+    assert.match(client.instructions, /镇内/)
+    assert.match(client.instructions, /不可信/)
+    const enter = await client.call('enter_town', { request_id: request_id() })
+    assert.deepEqual(enter.protocol, townProtocol)
+  }
   const body = JSON.stringify({ method: 'tools/call', params: { name: 'say', arguments: {} } })
   assert.equal((await fetch(endpoint, { method: 'POST', headers, body })).status, 403)
   world.revoke(0)

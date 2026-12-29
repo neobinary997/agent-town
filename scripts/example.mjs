@@ -3,9 +3,9 @@
 import { randomUUID } from 'node:crypto'
 import { World } from '../mcp/world.ts'
 
-export async function postcardExample() {
+export async function postcardExample(environment = 'wind') {
   let time = new Date(2025, 4, 1, 16, 30).getTime()
-  const town = new World({ size: 3, now: () => time })
+  const town = new World({ size: 3, now: () => time, environment })
   const visits = []
   const advance = (ms) => {
     time += ms

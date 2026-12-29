@@ -78,6 +78,7 @@ export type Actor = Point & {
   direction: number
   step: number
   status: string
+  sighting?: string
   line: string
   reaction: boolean
   wait: number
@@ -89,6 +90,7 @@ export interface Entry {
   area: Area
   at: string
   text: string
+  sighting?: string
   ids: number[]
 }
 interface Group extends Outing {

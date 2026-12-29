@@ -522,6 +522,19 @@ h2 small {
 .row.event strong {
   font-size: 14px;
 }
+.sighting {
+  margin: 6px 0 2px;
+  padding-left: 9px;
+  border-left: 2px solid var(--gold);
+  color: #f5dfb5;
+  font: 14px/1.55 var(--serif);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#selection .sighting {
+  width: 250px;
+  max-width: 100%;
+}
 #selection {
   position: absolute;
   left: 50%;
@@ -776,10 +789,15 @@ progress {
 .all-areas {
   color: var(--gold);
 }
-@media (max-width: 1190px) {
+@media (max-width: 1280px) {
   .live #selection {
     bottom: calc(var(--bottom) + 68px);
   }
+  .live #hud:has(#panel:not([hidden])) #selection {
+    visibility: hidden;
+  }
+}
+@media (max-width: 1190px) {
   #new-post {
     top: calc(var(--top) + 77px);
     max-width: min(410px, 100vw - var(--left) - var(--right));
@@ -941,13 +959,18 @@ progress {
   }
 }
 @media (max-height: 470px) and (min-width: 620px) {
-  #selection,
-  .live #selection {
+  body:not(.live) #selection {
     bottom: var(--bottom);
     left: auto;
     right: calc(var(--right) + 60px);
     transform: none;
     max-width: calc(100% - var(--left) - var(--right) - 425px);
+  }
+}
+@media (min-width: 721px) and (max-width: 839px) {
+  .live #selection {
+    left: var(--left);
+    transform: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

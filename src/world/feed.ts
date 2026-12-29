@@ -1,4 +1,4 @@
-import type { LiveAction } from '../shared/events.ts'
+import type { LiveEvent } from '../shared/events.ts'
 import { fail, type Call, type Result } from './policy.ts'
 import { here, id, person, type Resident, type Visible } from './residents.ts'
 
@@ -8,7 +8,7 @@ export function deliver(
   residents: readonly Resident[],
   r: Resident,
   place: string,
-  action: LiveAction,
+  action: LiveEvent,
   reply?: string,
 ) {
   const { kind } = action
@@ -33,7 +33,12 @@ export function deliver(
         continue
     } else if (viewer !== r && !here(viewer, place)) continue
     const canSee = reply && viewer.feed.some((f) => f.event.event_id === reply)
-    viewer.feed.push({ event: canSee ? { ...event, reply_to_event_id: reply } : event, cursor: id('c') })
+    let visible = event
+    if (canSee) visible = { ...event, reply_to_event_id: reply }
+    if (viewer === r && (kind === 'enter' || kind === 'arrive') && action.sighting) {
+      visible = { ...event, sighting: { text: action.sighting, observed_unix_ms: action.ts } }
+    }
+    viewer.feed.push({ event: visible, cursor: id('c') })
   }
   return event.event_id
 }

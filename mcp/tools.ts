@@ -6,6 +6,7 @@ import {
   ErrorCode,
 } from '@modelcontextprotocol/sdk/types.js'
 import type { Authority, Result } from '../src/world/policy.ts'
+import { townInstructions } from '../src/world/protocol.ts'
 import { listTools, permits, requiredScopes, type ToolName } from './contract.ts'
 
 // Reject a known but unauthorized tool at the HTTP boundary. The SDK handles unknown methods.
@@ -25,15 +26,14 @@ export function containsCredential(name: unknown, args: unknown, secrets: readon
 // Keep protocol objects request-local. A connection never selects or switches the resident.
 export function createToolServer(options: {
   version: string
-  instructions: string
   grant: Authority
   signal: AbortSignal
   call: (name: ToolName, args: Record<string, unknown>, signal: AbortSignal) => Promise<Result>
 }) {
-  const { grant, instructions, version } = options
+  const { grant, version } = options
   const server = new Server(
     { name: 'agent-town', version },
-    { capabilities: { tools: {} }, instructions },
+    { capabilities: { tools: {} }, instructions: townInstructions },
   )
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listTools(grant.scopes) }))
   server.setRequestHandler(CallToolRequestSchema, async ({ params }, extra) => {

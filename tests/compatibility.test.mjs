@@ -6,6 +6,7 @@ import { World } from '../mcp/world.ts'
 import { cardsFrom } from '../src/shared/events.ts'
 import { LiveTown } from '../src/web/live.ts'
 import { WorldEngine } from '../src/world/engine.ts'
+import { townProtocol } from '../src/world/protocol.ts'
 
 // Generated on 0372c5e with a virtual clock and the scripted example.
 // All handles were replaced with deterministic values. No live credentials or user data.
@@ -19,6 +20,10 @@ test('旧快照能原样读写，行走中重试不重复扣额，抵达后旧�
   assert.deepEqual(world.snapshot(), snapshot)
   const { visit, feed, trip } = snapshot.residents[0]
   const visit_id = visit.id
+  const entry = await world.call(0, 'enter_town', { request_id: 'fixture_request_enter' })
+  assert.equal(entry.visit_id, visit_id)
+  assert.deepEqual(entry.protocol, townProtocol)
+  assert.deepEqual(world.snapshot(), snapshot)
   const move = { visit_id, place_id: trip.to, request_id: 'fixture_request_move' }
   assert.deepEqual(await world.call(0, 'move_to', move), {
     ok: true,

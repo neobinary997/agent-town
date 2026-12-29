@@ -5,6 +5,7 @@ import { icon } from './icons.ts'
 import { cardsFrom, type Card } from '../shared/events.ts'
 import { showBoard } from './postcards.ts'
 import { watchTown } from './watch.ts'
+import type { Actor } from './simulation.ts'
 
 export function bindPanels(game: TownScene) {
   for (const node of document.querySelectorAll<HTMLElement>('[data-icon]'))
@@ -212,6 +213,17 @@ export function bindPanels(game: TownScene) {
     if (replay.textContent !== action) replay.textContent = action
     replay.disabled = !live.canReplay && !live.replaying
   }
+  function showPosition(target: Actor) {
+    const info = el('#selection span')
+    const text = '跟随中 · ' + target.status
+    if (info.textContent !== text) info.textContent = text
+    const sighting = el('#selection .sighting')
+    const detail = target.sighting ?? ''
+    if (sighting.textContent !== detail) {
+      sighting.hidden = !detail
+      sighting.textContent = detail
+    }
+  }
   function refresh() {
     const { sim, tracked } = game
     if (game.live) refreshLive()
@@ -228,11 +240,7 @@ export function bindPanels(game: TownScene) {
     btn('minus').disabled = game.k < game.limits.low + 0.001
     btn('plus').disabled = game.k > game.limits.high - 0.001
     const target = sim.actors.find((a) => a.index === tracked)
-    if (target) {
-      const info = el('#selection span'),
-        text = '跟随中 · ' + target.status
-      if (info.textContent !== text) info.textContent = text
-    }
+    if (target) showPosition(target)
     if (pane === 'people') {
       updateRoster()
       for (const node of contents.querySelectorAll<HTMLElement>('[data-status]')) {
@@ -252,6 +260,12 @@ export function bindPanels(game: TownScene) {
         row.innerHTML = '<time></time><div><strong></strong><small></small></div>'
         row.querySelector('time')!.textContent = e.time
         row.querySelector('strong')!.textContent = e.text
+        if (e.sighting) {
+          const detail = document.createElement('p')
+          detail.className = 'sighting'
+          detail.textContent = e.sighting
+          row.querySelector('small')!.before(detail)
+        }
         row.querySelector('small')!.textContent = places[e.area] + ' · ' + e.at
         row.title = '跟随' + residentName(e.ids[0])
         contents.prepend(row)
@@ -343,7 +357,7 @@ export function bindPanels(game: TownScene) {
       if (i !== -1) {
         el<HTMLImageElement>('#selection img').src = portraits[i]
         el('#selection b').textContent = displayName(i)
-        el('#selection span').textContent = '跟随中 · ' + game.sim.actors.find((a) => a.index === i)!.status
+        showPosition(game.sim.actors.find((a) => a.index === i)!)
       }
     }
     if (game.live) {

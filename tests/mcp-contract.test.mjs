@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import Ajv2020 from 'ajv/dist/2020.js'
 import { listTools, permits, places, scopes } from '../mcp/contract.ts'
 import streets from '../mcp/roads.ts'
+import { townProtocol } from '../src/world/protocol.ts'
 
 const ajv = new Ajv2020({ strict: true })
 const tools = listTools(scopes)
@@ -38,6 +39,7 @@ const inputs = {
 }
 const results = {
   enter_town: {
+    protocol: townProtocol,
     visit_id,
     resident_id,
     place_id,
@@ -79,6 +81,28 @@ test('九个工具接受约定的请求、成功结果和结构化错误', () =>
     assert.equal(output({ ok: false, code: 'RATE_LIMITED', retry_after_seconds: 0 }), false, name)
     assert.equal(output({ ok: true, ...results[name], code: 'VISIT_UNAVAILABLE' }), false, name)
   }
+})
+
+test('小镇协议由服务端提供，仅在成功入镇时必填', () => {
+  const { input, output } = validators.enter_town
+  const protocol = results.enter_town.protocol
+  assert.equal(protocol.name, 'Town Protocol')
+  assert.equal(protocol.version, '0.1')
+  for (const term of ['observe', 'say', 'reply_to_event_id', 'wait_for_event']) {
+    assert.ok(protocol.rules.some((rule) => rule.includes(term)), term)
+  }
+  assert.equal(input({ request_id, protocol }), false)
+  assert.equal(output({ ok: true, ...results.enter_town, protocol: undefined }), false)
+  for (const invalid of [
+    { ...protocol, version: 'unknown' },
+    { ...protocol, rules: [] },
+    { ...protocol, rules: [''] },
+    { ...protocol, extra: true },
+  ]) {
+    assert.equal(output({ ok: true, ...results.enter_town, protocol: invalid }), false)
+  }
+  assert.equal(output({ ok: false, code: 'VISIT_UNAVAILABLE', protocol }), false)
+  assert.equal(validators.observe.output({ ok: true, ...results.observe, protocol }), false)
 })
 
 test('设计稿中的相遇示例可直接通过契约校验，并且回复引用收到的那条发言', () => {
@@ -176,6 +200,21 @@ test('观察结果严格区分行走与停留，限制居民和事件数量及�
   assert.equal(output({ ...snapshot, events: [{ ...speech, owner_id: 'private' }] }), false)
   assert.equal(output({ ...snapshot, events: [{ ...speech, kind: 'arrived' }] }), false)
   assert.equal(output({ ...snapshot, nearby: [{ ...person, untrusted_name: '字'.repeat(25) }] }), false)
+})
+
+test('见闻只能附在停留位置和抵达事件，地点简介不接受现场正文', () => {
+  const { output } = validators.observe
+  const sighting = { text: '水雾时斜时直。', observed_unix_ms: 123 }
+  const here = { state: 'here', place_id, sighting }
+  const arrived = { ...person, event_id, place_id, kind: 'arrived', sighting }
+  const destination = { place_id: 'farm:mill', label: '风车磨坊', walk_seconds: 24, description: '木轮转动' }
+  const view = { ok: true, ...results.observe, position: here, events: [arrived], destinations: [destination] }
+  assert.ok(output(view))
+  assert.equal(output({ ...view, position: { state: 'walking', ...walking, sighting } }), false)
+  assert.equal(output({ ...view, events: [{ ...arrived, kind: 'departed' }] }), false)
+  assert.equal(output({ ...view, destinations: [{ ...destination, sighting }] }), false)
+  assert.equal(output({ ...view, destinations: [{ ...destination, walk_seconds: 0 }] }), false)
+  assert.equal(output({ ...view, position: { ...here, sighting: { text: '水雾' } } }), false)
 })
 
 test('四区的开放地点均对应可达的 Tiled 会面点，拒绝未开放地点', () => {

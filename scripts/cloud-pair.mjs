@@ -45,7 +45,7 @@ const results = await Promise.all(
   [TOWN_TOKEN_A, TOWN_TOKEN_B, TOWN_TOKEN_C].map(async (token, i) => {
     if (i === 2) await new Promise((resolve) => setTimeout(resolve, 12000))
     if (controller.signal.aborted) return false
-    return runResident(i, origin, token, controller.signal, true)
+    return runResident(i, origin, token, controller.signal, { river: true })
   }),
 )
 const final = await snapshot()

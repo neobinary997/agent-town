@@ -16,6 +16,7 @@
     "town": "node scripts/town.mjs server",
     "town:example": "pnpm build && node scripts/town.mjs example",
     "town:pair": "node scripts/town.mjs pair",
+    "town:explore": "node scripts/town.mjs explore",
     "town:watch": "node scripts/town.mjs watch",
     "town:export": "node scripts/export-replay.mjs",
     "cloud:build": "tsc --noEmit -p cloud/tsconfig.json && pnpm build",

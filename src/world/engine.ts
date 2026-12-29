@@ -1,5 +1,6 @@
 import type { LiveAction, LiveEvent } from '../shared/events.ts'
 import { placeKey as key, type Streets } from '../shared/geography.ts'
+import { chooseScenery, type Environment, type Scenery } from './exploration.ts'
 import { deliver, waitForEvent } from './feed.ts'
 import { destinations, travelTime } from './movement.ts'
 import { checkPreconditions, fail, scopes, type Call, type Result, type Scope, type Write } from './policy.ts'
@@ -14,6 +15,7 @@ export type WorldOptions = {
   grants?: [readonly Scope[], readonly Scope[], (readonly Scope[])?]
   size?: 2 | 3
   snapshot?: WorldSnapshot
+  environment?: Environment
 }
 
 const unsafe =
@@ -28,16 +30,19 @@ export class WorldEngine {
   onChange: () => void = () => {}
 
   private readonly roads: Streets
+  private readonly scenery?: Scenery
 
   constructor(roads: Streets, options: WorldOptions = {}) {
     this.roads = roads
     this.now = options.now ?? Date.now
     if (options.snapshot) {
-      const { events, residents } = structuredClone(options.snapshot)
+      const { events, residents, scenery } = structuredClone(options.snapshot)
       this.events = events
       this.residents = residents.map(restoreResident)
+      this.scenery = scenery
       return
     }
+    this.scenery = chooseScenery(options.environment)
     const deadline = this.now() + 15 * 60_000
     this.residents = [
       makeResident(0, deadline, options.grants?.[0] ?? scopes),
@@ -50,6 +55,7 @@ export class WorldEngine {
     return structuredClone({
       events: this.events,
       residents: this.residents.map(storeResident),
+      ...(this.scenery && { scenery: this.scenery }),
     })
   }
 
@@ -63,16 +69,19 @@ export class WorldEngine {
   }
 
   private emit(r: Resident, place: string, action: LiveAction, reply?: string) {
-    const eventId = deliver(this.residents, r, place, action, reply)
-    this.events.push({
+    if (this.scenery && (action.kind === 'enter' || action.kind === 'arrive')) {
+      action = { ...action, sighting: this.scenery[place]?.text ?? '此处暂无特别动静。' }
+    }
+    const event: LiveEvent = {
       id: this.events.length + 1,
       ts: this.now(),
       slot: r.slot,
       name: r.name,
       place: key(place),
       ...action,
-    })
-    return eventId
+    }
+    this.events.push(event)
+    return deliver(this.residents, r, place, event, reply)
   }
 
   private publish() {
@@ -128,6 +137,7 @@ export class WorldEngine {
 
   private observe(r: Resident): Result {
     const v = r.visit!
+    const sighting = v.placeId && r.feed.filter(({ event }) => event.sighting).at(-1)?.event.sighting
     const nearby = v.placeId
       ? this.residents.filter((other) => other !== r && here(other, v.placeId!)).map(person)
       : []
@@ -135,13 +145,20 @@ export class WorldEngine {
       ok: true,
       position: r.trip
         ? { state: 'walking', destination: r.trip.to, arrival_unix_ms: r.trip.arrival }
-        : { state: 'here', place_id: v.placeId },
+        : { state: 'here', place_id: v.placeId, ...(sighting && { sighting }) },
       nearby,
       nearby_truncated: false,
-      destinations: destinations(r).map((place_id) => ({
-        place_id,
-        label: this.roads.get(key(place_id)).place,
-      })),
+      destinations: destinations(r).map((place_id) => {
+        const label = this.roads.get(key(place_id)).place
+        if (!this.scenery) return { place_id, label }
+        const description = this.scenery[place_id]?.description
+        return {
+          place_id,
+          label,
+          walk_seconds: Math.ceil(travelTime(this.roads, v.placeId!, place_id) / 1000),
+          ...(description && { description }),
+        }
+      }),
       budget: budget(v),
       events: r.feed.slice(-10).map((f) => f.event),
       history_truncated: r.feed.length > 10,

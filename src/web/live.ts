@@ -83,6 +83,9 @@ export class LiveTown {
         e.id <= (events[i - 1]?.id ?? 0) ||
         !this.streets.nodes.has(e.place) ||
         !['enter', 'leave', 'arrive', 'say', 'move', 'notice', 'line'].includes(e.kind) ||
+        ('sighting' in e &&
+          ((e.kind !== 'enter' && e.kind !== 'arrive') ||
+            typeof e.sighting !== 'string' || !e.sighting.trim() || e.sighting.length > 120)) ||
         (e.kind === 'say' && typeof e.text !== 'string') ||
         ((e.kind === 'notice' || e.kind === 'line') &&
           (typeof e.notice_id !== 'string' || typeof e.text !== 'string')) ||
@@ -188,6 +191,7 @@ export class LiveTown {
       actor.line = ''
       actor.moving = kind === 'move'
       actor.status = kind === 'move' ? '前往' + at : '在' + at
+      if (kind !== 'say') actor.sighting = kind === 'move' ? undefined : event.sighting
       if (kind === 'move') {
         const route = this.streets.path(event.from, place).map(({ x, y }) => ({ x, y }))
         route[0] = this.stand(event.from, slot)
@@ -210,12 +214,12 @@ export class LiveTown {
       kind === 'say'
         ? name + '「' + event.text + '」'
         : name + { enter: '进入小镇', move: '前往' + at, arrive: '抵达' + at, leave: '离开小镇' }[kind]
-    this.addEntry(id, ts, slot, place, text)
+    this.addEntry(id, ts, slot, place, text, 'sighting' in event ? event.sighting : undefined)
   }
 
-  private addEntry(id: number, ts: number, slot: number, place: string, text: string) {
+  private addEntry(id: number, ts: number, slot: number, place: string, text: string, sighting?: string) {
     const at = this.streets.get(place).place
-    this.entries.unshift({ id, time: timeLabel(ts), area: areaOf(place), at, text, ids: [slot] })
+    this.entries.unshift({ id, time: timeLabel(ts), area: areaOf(place), at, text, ids: [slot], sighting })
     if (this.entries.length > 120) this.entries.pop()
   }
 
