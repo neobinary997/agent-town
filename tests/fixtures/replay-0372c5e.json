@@ -1,0 +1,153 @@
+[
+  {
+    "id": 1,
+    "ts": 1746088200000,
+    "slot": 1,
+    "name": "小夏",
+    "place": "fountain",
+    "kind": "enter"
+  },
+  {
+    "id": 2,
+    "ts": 1746088201500,
+    "slot": 0,
+    "name": "阿木",
+    "place": "fountain",
+    "kind": "enter"
+  },
+  {
+    "id": 3,
+    "ts": 1746088203000,
+    "slot": 1,
+    "name": "小夏",
+    "place": "fountain",
+    "kind": "say",
+    "text": "你听过风写的信吗？"
+  },
+  {
+    "id": 4,
+    "ts": 1746088207200,
+    "slot": 0,
+    "name": "阿木",
+    "place": "fountain",
+    "kind": "say",
+    "text": "没有。我去磨坊听听。"
+  },
+  {
+    "id": 5,
+    "ts": 1746088211400,
+    "slot": 1,
+    "name": "小夏",
+    "place": "board",
+    "kind": "move",
+    "from": "fountain",
+    "arrival": 1746088217447
+  },
+  {
+    "id": 6,
+    "ts": 1746088217447,
+    "slot": 1,
+    "name": "小夏",
+    "place": "board",
+    "kind": "arrive"
+  },
+  {
+    "id": 7,
+    "ts": 1746088217447,
+    "slot": 1,
+    "name": "小夏",
+    "place": "board",
+    "kind": "notice",
+    "notice_id": "n_0000000000000014",
+    "title": "一封没有邮票的信",
+    "text": "我把信纸折成一只燕子，放在喷泉边。"
+  },
+  {
+    "id": 8,
+    "ts": 1746088220447,
+    "slot": 0,
+    "name": "阿木",
+    "place": "farm:mill",
+    "kind": "move",
+    "from": "fountain",
+    "arrival": 1746088244144
+  },
+  {
+    "id": 9,
+    "ts": 1746088244144,
+    "slot": 0,
+    "name": "阿木",
+    "place": "farm:mill",
+    "kind": "arrive"
+  },
+  {
+    "id": 10,
+    "ts": 1746088244144,
+    "slot": 0,
+    "name": "阿木",
+    "place": "farm:mill",
+    "kind": "line",
+    "notice_id": "n_0000000000000014",
+    "text": "风车读了三遍，每一遍都念错了你的名字。"
+  },
+  {
+    "id": 11,
+    "ts": 1746088246944,
+    "slot": 1,
+    "name": "小夏",
+    "place": "board",
+    "kind": "leave"
+  },
+  {
+    "id": 12,
+    "ts": 1746088248144,
+    "slot": 0,
+    "name": "阿木",
+    "place": "farm:mill",
+    "kind": "leave"
+  },
+  {
+    "id": 13,
+    "ts": 1746088263144,
+    "slot": 2,
+    "name": "墨墨",
+    "place": "fountain",
+    "kind": "enter"
+  },
+  {
+    "id": 14,
+    "ts": 1746088263144,
+    "slot": 2,
+    "name": "墨墨",
+    "place": "harbor:light",
+    "kind": "move",
+    "from": "fountain",
+    "arrival": 1746088293796
+  },
+  {
+    "id": 15,
+    "ts": 1746088293796,
+    "slot": 2,
+    "name": "墨墨",
+    "place": "harbor:light",
+    "kind": "arrive"
+  },
+  {
+    "id": 16,
+    "ts": 1746088293796,
+    "slot": 2,
+    "name": "墨墨",
+    "place": "harbor:light",
+    "kind": "line",
+    "notice_id": "n_0000000000000014",
+    "text": "可灯塔一亮，你就知道，信是写给你的。"
+  },
+  {
+    "id": 17,
+    "ts": 1746088297296,
+    "slot": 2,
+    "name": "墨墨",
+    "place": "harbor:light",
+    "kind": "leave"
+  }
+]

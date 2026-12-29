@@ -1,6 +1,6 @@
 // Keep editable Tiled assets lossless. Ship only the web copies in Workers and offline builds.
 import { execFileSync } from 'node:child_process'
-import { places } from '../src/simulation.ts'
+import { places } from '../src/shared/geography.ts'
 
 for (const name of Object.keys(places)) {
   const base = 'public/maps/' + name

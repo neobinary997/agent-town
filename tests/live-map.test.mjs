@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Streets } from '../src/simulation.ts'
-import { LiveTown } from '../src/live.ts'
-import { WorldStreets } from '../src/geography.ts'
+import { Streets, WorldStreets } from '../src/shared/geography.ts'
+import { LiveTown } from '../src/web/live.ts'
+import { watchTown } from '../src/web/watch.ts'
 
 const streets = new Streets(JSON.parse(readFileSync(new URL('../public/maps/square.tmj', import.meta.url))))
 const world = new WorldStreets(
@@ -37,6 +37,71 @@ const events = [
 function snapshot(count, offset) {
   return { now: start + offset, events: events.slice(0, count) }
 }
+
+test('观看邀请换取凭据后清除片段，重连保留跟随目标，结束时关闭事件流', async (t) => {
+  const live = new LiveTown(streets)
+  const statuses = []
+  const followed = []
+  const history = []
+  let stream
+  globalThis.location = { pathname: '/', search: '?live=1&follow=1', hash: '#watch=example' }
+  globalThis.history = { replaceState: (_, __, url) => history.push(url) }
+  globalThis.EventSource = class {
+    static CLOSED = 2
+    constructor(url) {
+      this.url = url
+      stream = this
+    }
+    close() {
+      this.closed = true
+    }
+  }
+  t.after(() => {
+    delete globalThis.location
+    delete globalThis.history
+    delete globalThis.EventSource
+  })
+  const request = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }))
+  watchTown({ follow: (slot) => followed.push(slot) }, live, (status) => statuses.push(status), assert.fail)
+  await new Promise(setImmediate)
+  assert.deepEqual(request.mock.calls[0].arguments, [
+    '/api/watch',
+    { method: 'POST', redirect: 'error', headers: { Authorization: 'Bearer example' } },
+  ])
+  assert.deepEqual(history, ['/?live=1&follow=1'])
+  assert.equal(stream.url, '/api/live')
+  stream.onmessage({ data: JSON.stringify(snapshot(1, 10)) })
+  assert.deepEqual(followed, [])
+  stream.onerror()
+  stream.onmessage({ data: JSON.stringify(snapshot(3, 300)) })
+  stream.onmessage({ data: JSON.stringify({ ...snapshot(8, 67000), done: true }) })
+  assert.deepEqual(followed, [1])
+  assert.deepEqual(statuses, ['直播', '重连中', '直播', '历史记录'])
+  assert.equal(stream.closed, true)
+  assert.equal(live.replaying, false)
+})
+
+test('离线记录默认回放，直接查看作品时跳过回放', (t) => {
+  const recording = JSON.stringify({ ...snapshot(8, 67000), archived: true })
+  const statuses = []
+  let boardOpened = false
+  globalThis.location = { search: '' }
+  t.after(() => delete globalThis.location)
+  const game = { recording, follow: assert.fail }
+  const playback = new LiveTown(streets)
+  watchTown(game, playback, (status) => statuses.push(status), assert.fail)
+  assert.equal(playback.replaying, true)
+  playback.toggleReplay()
+  assert.equal(playback.replaying, false)
+  globalThis.location.search = '?view=board&replay=1'
+  const board = new LiveTown(streets)
+  watchTown(game, board, (status) => statuses.push(status), () => {
+    boardOpened = true
+  })
+  assert.equal(boardOpened, true)
+  assert.equal(board.replaying, false)
+  assert.deepEqual(statuses, ['历史记录', '历史记录'])
+})
 
 test('快照重连不重复发言，角色同地分开站，离开后只显示在场居民', () => {
   const live = new LiveTown(streets)

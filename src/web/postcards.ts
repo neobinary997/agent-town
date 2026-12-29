@@ -1,8 +1,7 @@
-import type { Card } from './board.ts'
+import type { Card } from '../shared/events.ts'
 import type { TownScene } from './view.ts'
 import { pixel } from './icons.ts'
-import { places } from './simulation.ts'
-import { areaOf } from './geography.ts'
+import { areaOf, places } from '../shared/geography.ts'
 
 function node<T extends keyof HTMLElementTagNameMap>(tag: T, cls: string, text?: string) {
   const el = document.createElement(tag)

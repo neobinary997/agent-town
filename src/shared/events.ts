@@ -1,4 +1,12 @@
-import type { LiveEvent } from './live.ts'
+type BaseEvent = { id: number; ts: number; slot: 0 | 1 | 2; name: string; place: string }
+export type LiveAction =
+  | { kind: 'enter' | 'arrive' | 'leave' }
+  | { kind: 'say'; text: string }
+  | { kind: 'move'; from: string; place: string; arrival: number }
+  | { kind: 'notice'; notice_id: string; title: string; text: string }
+  | { kind: 'line'; notice_id: string; text: string }
+export type LiveEvent = BaseEvent & LiveAction
+export type Snapshot = { now: number; events: LiveEvent[] }
 
 type Notice = Extract<LiveEvent, { kind: 'notice' }>
 type Line = Extract<LiveEvent, { kind: 'line' }>
@@ -13,6 +21,3 @@ export function cardsFrom(events: readonly LiveEvent[]): Card[] {
   }
   return [...cards.values()].reverse()
 }
-
-export const placeKey = (place: string) => place.replace(/^square:/, '')
-export const placeId = (key: string) => (key.includes(':') ? key : 'square:' + key)

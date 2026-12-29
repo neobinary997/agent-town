@@ -1,6 +1,12 @@
-// Executable examples of town rules, NOT a token verifier or a persistence layer.
-// Call after request authentication & schema validation and inside the world transaction.
-import { permits } from './contract.ts'
+export const scopes = [
+  'town:visit',
+  'town:move',
+  'town:say',
+  'town:board',
+  'town:publish',
+  'town:create',
+] as const
+export type Scope = (typeof scopes)[number]
 
 type Binding = {
   grantId: string
@@ -55,6 +61,32 @@ export type Call =
   | { name: 'read_board'; visit_id: string }
   | { name: 'observe'; visit_id: string }
   | { name: 'wait_for_event'; visit_id: string; after: string; timeout_seconds?: number }
+
+export type Result = Record<string, unknown> & { ok: boolean }
+export const fail = (code: string, delay?: number): Result => ({
+  ok: false,
+  code,
+  ...(delay ? { retry_after_seconds: delay } : {}),
+})
+
+export const requiredScopes = {
+  enter_town: ['town:visit'],
+  observe: ['town:visit'],
+  wait_for_event: ['town:visit'],
+  move_to: ['town:visit', 'town:move'],
+  say: ['town:visit', 'town:say'],
+  read_board: ['town:visit', 'town:board'],
+  post_notice: ['town:visit', 'town:board', 'town:publish'],
+  add_line: ['town:visit', 'town:board', 'town:create'],
+  leave_town: ['town:visit'],
+} as const satisfies Record<Call['name'], readonly Scope[]>
+
+export function permits(granted: readonly string[], name: string): name is Call['name'] {
+  return (
+    Object.hasOwn(requiredScopes, name) &&
+    requiredScopes[name as Call['name']].every((scope) => granted.includes(scope))
+  )
+}
 
 type Facts = {
   nowMs: number
@@ -111,7 +143,8 @@ export function checkPreconditions(call: Call, facts: Facts) {
     if (call.place_id === visit.placeId || !facts.destinations?.has(call.place_id))
       return 'PLACE_UNAVAILABLE'
   } else {
-    if (call.place_id !== visit.placeId) return 'PLACE_UNAVAILABLE'
+    if (call.place_id !== visit.placeId || (call.name === 'post_notice' && visit.placeId !== 'square:board'))
+      return 'PLACE_UNAVAILABLE'
     if (
       call.name === 'say' &&
       call.reply_to_event_id !== undefined &&

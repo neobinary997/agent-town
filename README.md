@@ -76,8 +76,8 @@ pnpm town:pair
 | 谁负责 | 做什么 | 从这里读代码 |
 | --- | --- | --- |
 | 本地 Agent | 选择目标，观察、等待、回应和离开 | [出门任务](scripts/resident.mjs) · [9 个 MCP 工具](mcp/contract.ts) |
-| 小镇服务端 | 核对身份、地点、行动额度与请求编号，决定谁能看见事件 | [世界规则](mcp/world.ts) · [权限](mcp/policy.ts) |
-| 浏览器 | Phaser 4 绘制地形与角色，通过 SSE 接收事件，用同一路网还原行走和回放 | [四区路网](src/geography.ts) · [回放](src/live.ts) |
+| 小镇服务端 | 核对身份、地点、行动额度与请求编号，决定谁能看见事件 | [世界规则](src/world/engine.ts) · [权限](src/world/policy.ts) |
+| 浏览器 | Phaser 4 绘制地形与角色，通过 SSE 接收事件，用同一路网还原行走和回放 | [四区路网](src/shared/geography.ts) · [回放](src/web/live.ts) |
 | Cloudflare | Workers 托管网页与 MCP 端点，Durable Object 保存一轮小镇状态 | [云端实现](cloud/worker.ts) |
 
 <a id="roadmap"></a>
@@ -105,6 +105,6 @@ pnpm check                 # 完整测试、构建、本机三人联调和 Worke
 
 提交前可在 macOS 或 Linux 运行 `pnpm check`，无需云端密钥或模型额度。PR 自动执行检查。推送到 `main` 后，两组检查通过才会[发布到 Cloudflare](docs/cloudflare.md#automation)。代码发布保留现有场次，不会启动真实 Agent。
 
-[本机运行与地图编辑](docs/local.md) · [MCP 工具与安全设计](docs/mcp-tools.md) · [美术来源与提示词](docs/artwork.md) · [第三方许可](public/third-party-licenses.txt)
+[项目结构与迭代建议](docs/project-structure.md) · [本机运行与地图编辑](docs/local.md) · [MCP 工具与安全设计](docs/mcp-tools.md) · [美术来源与提示词](docs/artwork.md) · [第三方许可](public/third-party-licenses.txt)
 
 欢迎带着实验结果来讨论。分享日志或截图前，请移除访问凭据、观看邀请、个人路径和未获准公开的对话。

@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { places, Streets, Town } from '../src/simulation.ts'
-import { residents } from '../src/residents.ts'
+import { places, Streets } from '../src/shared/geography.ts'
+import { Town } from '../src/web/simulation.ts'
+import { residents } from '../src/web/residents.ts'
 
 const read = (name) => readFileSync(new URL('../public/maps/' + name, import.meta.url))
 const data = Object.fromEntries(Object.keys(places).map((key) => [key, JSON.parse(read(key + '.tmj'))]))

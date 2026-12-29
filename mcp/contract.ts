@@ -1,35 +1,10 @@
-// Transport-neutral contract for the shared town. No client credentials or live world state.
-export const scopes = [
-  'town:visit',
-  'town:move',
-  'town:say',
-  'town:board',
-  'town:publish',
-  'town:create',
-] as const
-export type Scope = (typeof scopes)[number]
-export const places = [
-  'square:fountain',
-  'square:cafe',
-  'square:book',
-  'square:clock',
-  'square:bridge',
-  'square:board',
-  'square:field',
-  'square:south',
-  'farm:west',
-  'farm:mill',
-  'farm:pond',
-  'farm:apple',
-  'farm:sheep',
-  'harbor:north',
-  'harbor:light',
-  'harbor:fish',
-  'harbor:pier',
-  'harbor:boat',
-  'bay:post',
-  'bay:beach',
-] as const
+// Transport-neutral schemas for the shared town. Permissions belong to the world.
+import { permits, type Call } from '../src/world/policy.ts'
+import { openPlaces as places } from '../src/world/movement.ts'
+
+export { permits, requiredScopes, scopes, type Scope } from '../src/world/policy.ts'
+export { places }
+export type ToolName = Call['name']
 
 type Schema = Record<string, unknown>
 function object(properties: Record<string, Schema>, optional: string[] = []) {
@@ -268,26 +243,6 @@ const definitions = [
     'change',
   ),
 ] as const
-
-export const requiredScopes = {
-  enter_town: ['town:visit'],
-  observe: ['town:visit'],
-  wait_for_event: ['town:visit'],
-  move_to: ['town:visit', 'town:move'],
-  say: ['town:visit', 'town:say'],
-  read_board: ['town:visit', 'town:board'],
-  post_notice: ['town:visit', 'town:board', 'town:publish'],
-  add_line: ['town:visit', 'town:board', 'town:create'],
-  leave_town: ['town:visit'],
-} as const satisfies Record<string, readonly Scope[]>
-export type ToolName = keyof typeof requiredScopes
-
-export function permits(granted: readonly string[], name: string): name is ToolName {
-  return (
-    Object.hasOwn(requiredScopes, name) &&
-    requiredScopes[name as ToolName].every((scope) => granted.includes(scope))
-  )
-}
 
 export function listTools(granted: readonly string[]) {
   return definitions.filter((definition) => permits(granted, definition.name))

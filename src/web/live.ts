@@ -1,16 +1,6 @@
-import type { Streets, Actor, Entry, Point } from './simulation.ts'
-import { areaAt, areaOf } from './geography.ts'
-
-type BaseEvent = { id: number; ts: number; slot: 0 | 1 | 2; name: string; place: string }
-export type LiveEvent = BaseEvent &
-  (
-    | { kind: 'enter' | 'arrive' | 'leave' }
-    | { kind: 'say'; text: string }
-    | { kind: 'move'; from: string; arrival: number }
-    | { kind: 'notice'; notice_id: string; title: string; text: string }
-    | { kind: 'line'; notice_id: string; text: string }
-  )
-export type Snapshot = { now: number; events: LiveEvent[] }
+import type { LiveEvent, Snapshot } from '../shared/events.ts'
+import { areaAt, areaOf, distance, type Streets, type Point } from '../shared/geography.ts'
+import type { Actor, Entry } from './simulation.ts'
 
 const timeLabel = (ts: number) =>
   new Date(ts).toLocaleTimeString('zh-CN', {
@@ -48,7 +38,6 @@ function replayTimeline(events: LiveEvent[]): LiveEvent[] {
 }
 
 type Walk = { start: number; end: number; route: Point[]; length: number }
-const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
 export class LiveTown {
   actors: Actor[] = []
@@ -122,6 +111,11 @@ export class LiveTown {
     this.walks.clear()
     this.speakingUntil.clear()
     this.revision++
+  }
+
+  toggleReplay() {
+    if (this.replaying) this.resume()
+    else this.replay()
   }
 
   replay() {

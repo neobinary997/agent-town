@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { scopes } from '../mcp/contract.ts'
-import { checkPreconditions } from '../mcp/policy.ts'
+import { checkPreconditions, scopes } from '../src/world/policy.ts'
 
 const binding = {
   grantId: 'grant-A',

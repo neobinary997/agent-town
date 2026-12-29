@@ -1,6 +1,5 @@
 import type Phaser from 'phaser'
-import type { Area } from './simulation.ts'
-import { origins, tileWidth, tileHeight } from './geography.ts'
+import { origins, tileWidth, tileHeight, type Area } from '../shared/geography.ts'
 
 const details = {
   bay: {

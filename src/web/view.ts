@@ -1,6 +1,16 @@
 import Phaser from 'phaser'
-import { Town, places, type Area, type Layout, type Point, type Actor } from './simulation.ts'
-import { WorldStreets, areaAt, origins, tileHeight as H, tileWidth as W } from './geography.ts'
+import { Town, type Actor } from './simulation.ts'
+import {
+  WorldStreets,
+  areaAt,
+  origins,
+  places,
+  tileHeight as H,
+  tileWidth as W,
+  type Area,
+  type Layout,
+  type Point,
+} from '../shared/geography.ts'
 import { LiveTown } from './live.ts'
 import { makeResidentSheet, residents } from './residents.ts'
 import { Atmosphere } from './ambient.ts'

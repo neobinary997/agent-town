@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { World } from '../mcp/world.ts'
 import { scopes } from '../mcp/contract.ts'
-import { cardsFrom } from '../src/board.ts'
+import { cardsFrom } from '../src/shared/events.ts'
 
 const write = (value = {}) => ({ request_id: randomUUID(), ...value })
 const board = 'square:board'

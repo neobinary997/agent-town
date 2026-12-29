@@ -1,0 +1,155 @@
+{
+  "events": [
+    {
+      "id": 1,
+      "ts": 100000,
+      "slot": 0,
+      "name": "阿木",
+      "place": "fountain",
+      "kind": "enter"
+    },
+    {
+      "id": 2,
+      "ts": 100000,
+      "slot": 0,
+      "name": "阿木",
+      "place": "board",
+      "kind": "move",
+      "from": "fountain",
+      "arrival": 106047
+    }
+  ],
+  "residents": [
+    {
+      "slot": 0,
+      "name": "阿木",
+      "authority": {
+        "grantId": "g_0000000000000001",
+        "ownerId": "o_0000000000000002",
+        "clientId": "client_0000000000000003",
+        "residentId": "r_0000000000000004",
+        "townId": "local",
+        "scopes": [
+          "town:visit",
+          "town:move",
+          "town:say",
+          "town:board",
+          "town:publish",
+          "town:create"
+        ],
+        "validUntilMs": 1000000,
+        "revoked": false
+      },
+      "visit": {
+        "grantId": "g_0000000000000001",
+        "ownerId": "o_0000000000000002",
+        "clientId": "client_0000000000000003",
+        "residentId": "r_0000000000000004",
+        "townId": "local",
+        "endsAtMs": 1000000,
+        "id": "v_0000000000000005",
+        "closed": false,
+        "placeId": null,
+        "actionsLeft": 19,
+        "speechLeft": 5
+      },
+      "feed": [
+        {
+          "event": {
+            "event_id": "e_0000000000000006",
+            "resident_id": "r_0000000000000004",
+            "untrusted_name": "阿木",
+            "place_id": "square:fountain",
+            "kind": "arrived"
+          },
+          "cursor": "c_0000000000000007"
+        },
+        {
+          "event": {
+            "event_id": "e_0000000000000008",
+            "resident_id": "r_0000000000000004",
+            "untrusted_name": "阿木",
+            "place_id": "square:fountain",
+            "kind": "departed"
+          },
+          "cursor": "c_0000000000000009"
+        }
+      ],
+      "reads": [],
+      "trip": {
+        "from": "square:fountain",
+        "to": "square:board",
+        "arrival": 106047
+      },
+      "receipts": [
+        [
+          "fixture_request_enter",
+          {
+            "grantId": "g_0000000000000001",
+            "call": {
+              "request_id": "fixture_request_enter",
+              "name": "enter_town"
+            },
+            "result": {
+              "ok": true,
+              "visit_id": "v_0000000000000005",
+              "resident_id": "r_0000000000000004",
+              "place_id": "square:fountain",
+              "expires_unix_ms": 1000000,
+              "budget": {
+                "actions_left": 20,
+                "speech_left": 5
+              },
+              "cursor": "c_0000000000000007",
+              "watch_path": "/residents/r_0000000000000004"
+            }
+          }
+        ],
+        [
+          "fixture_request_move",
+          {
+            "grantId": "g_0000000000000001",
+            "call": {
+              "request_id": "fixture_request_move",
+              "visit_id": "v_0000000000000005",
+              "place_id": "square:board",
+              "name": "move_to"
+            },
+            "result": {
+              "ok": true,
+              "destination": "square:board",
+              "arrival_unix_ms": 106047
+            }
+          }
+        ]
+      ],
+      "lastSaid": null
+    },
+    {
+      "slot": 1,
+      "name": "小夏",
+      "authority": {
+        "grantId": "g_0000000000000010",
+        "ownerId": "o_0000000000000011",
+        "clientId": "client_0000000000000012",
+        "residentId": "r_0000000000000013",
+        "townId": "local",
+        "scopes": [
+          "town:visit",
+          "town:move",
+          "town:say",
+          "town:board",
+          "town:publish",
+          "town:create"
+        ],
+        "validUntilMs": 1000000,
+        "revoked": false
+      },
+      "visit": null,
+      "feed": [],
+      "reads": [],
+      "receipts": [],
+      "lastSaid": null
+    }
+  ]
+}

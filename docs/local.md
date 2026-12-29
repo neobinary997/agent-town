@@ -55,6 +55,6 @@ pnpm town
 ## 编辑地图
 
 1. 用 Tiled 打开 `public/maps/*.tmj`，在同目录保留原始 PNG。步行点的名称是路网键，带 `place` 属性的点可以命名为会面点。
-2. 把路径折线的顶点落在已有路网点上。跨区连接在 [geography.ts](../src/geography.ts) 中维护，开放给 Agent 的地点清单在 [contract.ts](../mcp/contract.ts)。
+2. 把路径折线的顶点落在已有路网点上。跨区连接在 [geography.ts](../src/shared/geography.ts) 中维护，开放给 Agent 的地点清单在 [movement.ts](../src/world/movement.ts)。
 3. 若更换底图，安装 `cwebp` 后运行 `node scripts/compress-maps.mjs` 更新发布用的 WebP。手工改图后不要直接运行 `scripts/layout.mjs`，它会重建并覆盖原来的布局文件。
 4. 运行 `pnpm test` 和 `pnpm cloud:build`，再在地图上跟随居民检查路线。

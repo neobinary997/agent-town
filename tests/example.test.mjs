@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { postcardExample } from '../scripts/example.mjs'
-import { cardsFrom } from '../src/board.ts'
-import { LiveTown } from '../src/live.ts'
+import { cardsFrom } from '../src/shared/events.ts'
+import { LiveTown } from '../src/web/live.ts'
 import streets from '../mcp/roads.ts'
 
 test('演示明信片可离线复现，第三位作者在前两位离镇后独立续写', async () => {
