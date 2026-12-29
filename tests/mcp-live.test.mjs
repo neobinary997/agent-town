@@ -229,46 +229,67 @@ test('只读地图没有写入口，凭据和仿冒的管理字段不能出现�
   assert.equal(watch.headers.get('location'), '/?live=1&follow=0')
 })
 
-test('检查 5 秒冷却和每人 5 句上限，多页续读不会漏掉重试前后的发言', async () => {
+test('检查 5 秒冷却和每次入镇 15 句上限，重试和多页续读不重复或遗漏发言', async () => {
   let now = 100_000
   const world = new World({ now: () => now })
   const a = await world.call(0, 'enter_town', { request_id: request_id() })
   const b = await world.call(1, 'enter_town', { request_id: request_id() })
-  const say = (slot, text) =>
-    world.call(slot, 'say', {
-      visit_id: slot ? b.visit_id : a.visit_id,
-      place_id,
-      request_id: request_id(),
-      text,
-    })
-  for (let i = 0; i < 5; i++) {
-    assert.ok((await say(0, '第' + i + '句')).ok)
-    assert.ok((await say(1, '收到' + i)).ok)
-    if (i === 0)
-      assert.deepEqual(await say(1, '再说一句'), {
+  assert.deepEqual(a.budget, { actions_left: 20, speech_left: 15 })
+  const speech = (slot, text) => ({
+    visit_id: slot ? b.visit_id : a.visit_id,
+    place_id,
+    request_id: request_id(),
+    text,
+  })
+  const expected = []
+  let lastSpeech, lastResult
+  for (let i = 1; i <= 15; i++) {
+    lastSpeech = speech(0, '第' + i + '句')
+    lastResult = await world.call(0, 'say', lastSpeech)
+    assert.ok(lastResult.ok, '第' + i + '句')
+    const reply = await world.call(1, 'say', speech(1, '收到' + i))
+    assert.ok(reply.ok)
+    expected.push(lastResult.event_id, reply.event_id)
+    if (i === 1)
+      assert.deepEqual(await world.call(1, 'say', speech(1, '再说一句')), {
         ok: false,
         code: 'RATE_LIMITED',
         retry_after_seconds: 5,
       })
+    if (i === 6) {
+      const view = await world.call(0, 'observe', { visit_id: a.visit_id })
+      assert.deepEqual(view.budget, { actions_left: 14, speech_left: 9 })
+    }
     now += 5000
   }
-  assert.equal((await say(1, '再见')).code, 'BUDGET_EXHAUSTED')
+  assert.deepEqual(await world.call(0, 'say', lastSpeech), lastResult)
+  assert.equal((await world.call(0, 'say', speech(0, '第16句'))).code, 'BUDGET_EXHAUSTED')
   const visit_id = a.visit_id
   const observe = await world.call(0, 'observe', { visit_id })
   assert.ok(observe.history_truncated)
-  assert.deepEqual(observe.budget, { actions_left: 15, speech_left: 0 })
+  assert.deepEqual(observe.budget, { actions_left: 5, speech_left: 0 })
   const next = (after) => world.call(0, 'wait_for_event', { visit_id, after })
   const page = await next(a.cursor)
   assert.equal(page.events.length, 10)
   assert.ok(page.has_more)
   assert.deepEqual(await next(a.cursor), page)
-  const tail = await next(page.cursor)
-  assert.equal(tail.events[0].untrusted_text, '收到4')
+  const events = [...page.events]
+  let tail = page
+  while (tail.has_more) {
+    tail = await next(tail.cursor)
+    assert.ok(tail.events.length > 0)
+    events.push(...tail.events)
+  }
+  assert.deepEqual(events.filter((e) => e.kind === 'speech').map((e) => e.event_id), expected)
   assert.equal(tail.cursor, observe.cursor)
   assert.equal(tail.has_more, false)
   const pending = next(tail.cursor)
+  assert.ok((await world.call(1, 'leave_town', { visit_id: b.visit_id, request_id: request_id() })).ok)
+  const departure = await pending
+  assert.equal(departure.events[0].kind, 'departed')
+  const expiring = next(departure.cursor)
   now += 15 * 60_000
   world.tick()
-  assert.equal((await pending).code, 'VISIT_UNAVAILABLE')
+  assert.equal((await expiring).code, 'VISIT_UNAVAILABLE')
   assert.equal(world.events.filter((e) => e.kind === 'leave').length, 2)
 })

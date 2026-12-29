@@ -11,6 +11,7 @@ test('还原后保留授权、发言回执、冷却、额度和各自的事件�
   const world = new World({ now: () => 100_000, grants: [['town:visit', 'town:say'], ['town:visit']] })
   const a = await world.call(0, 'enter_town', write())
   const b = await world.call(1, 'enter_town', write())
+  assert.equal(b.budget.speech_left, 0)
   const speech = { visit_id: a.visit_id, place_id: a.place_id, text: '你好' }
   const args = write(speech)
   const message = await world.call(0, 'say', args)
@@ -20,7 +21,7 @@ test('还原后保留授权、发言回执、冷却、额度和各自的事件�
   assert.equal((await recovered.call(0, 'say', write(speech))).code, 'RATE_LIMITED')
   assert.equal(recovered.events.length, 3)
   const view = await recovered.call(0, 'observe', { visit_id: a.visit_id })
-  assert.deepEqual(view.budget, { actions_left: 19, speech_left: 4 })
+  assert.deepEqual(view.budget, { actions_left: 19, speech_left: 14 })
   assert.deepEqual(view.destinations, [])
   const page = await recovered.call(1, 'wait_for_event', { visit_id: b.visit_id, after: b.cursor })
   assert.equal(page.events[0].event_id, message.event_id)

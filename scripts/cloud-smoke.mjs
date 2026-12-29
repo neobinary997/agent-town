@@ -46,8 +46,9 @@ async function connect(token) {
     return result.structuredContent
   }
   check(client.getInstructions() === townInstructions)
-  const { visit_id, protocol } = await call('enter_town', { request_id: randomUUID() })
+  const { visit_id, protocol, budget } = await call('enter_town', { request_id: randomUUID() })
   check(isDeepStrictEqual(protocol, townProtocol))
+  check(budget.speech_left === 15 && budget.actions_left === 20)
   return {
     board: () => call('read_board', { visit_id }),
     observe: () => call('observe', { visit_id }),

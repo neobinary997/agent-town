@@ -80,7 +80,7 @@ export function createVisit(authority: Authority): Visit {
     closed: false,
     placeId,
     actionsLeft: 20,
-    speechLeft: authority.scopes.includes('town:say') ? 5 : 0,
+    speechLeft: authority.scopes.includes('town:say') ? 15 : 0,
   }
 }
 

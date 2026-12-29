@@ -19,7 +19,7 @@ const visit = {
   closed: false,
   placeId: place_id,
   actionsLeft: 20,
-  speechLeft: 5,
+  speechLeft: 15,
 }
 const destination = 'square:cafe'
 const event = 'e_1234567890123456'
@@ -101,5 +101,6 @@ test('发言额度是动作总额的子集，用尽仍可观察或离开', () =>
   assert.equal(check(move, muted), 'CONTINUE')
   const spent = { visit: { ...visit, actionsLeft: 0 } }
   for (const call of [move, say]) assert.equal(check(call, spent), 'BUDGET_EXHAUSTED')
-  for (const call of [observe, leave]) assert.equal(check(call, spent), 'CONTINUE')
+  for (const call of [observe, { name: 'wait_for_event', visit_id }, leave])
+    assert.equal(check(call, spent), 'CONTINUE')
 })

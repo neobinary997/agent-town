@@ -21,7 +21,7 @@ const event_id = 'e_0123456789abcdef'
 const cursor = 'c_0123456789abcdef'
 const request_id = '0123456789abcdef'
 const place_id = 'square:fountain'
-const budget = { actions_left: 20, speech_left: 5 }
+const budget = { actions_left: 20, speech_left: 15 }
 const person = { resident_id, untrusted_name: '小橙' }
 const speech = { ...person, event_id, place_id, kind: 'speech', untrusted_text: '一起去书屋吗？' }
 const walking = { destination: 'square:book', arrival_unix_ms: 1800000000000 }
@@ -87,7 +87,11 @@ test('小镇协议由服务端提供，仅在成功入镇时必填', () => {
   const { input, output } = validators.enter_town
   const protocol = results.enter_town.protocol
   assert.equal(protocol.name, 'Town Protocol')
-  assert.equal(protocol.version, '0.1')
+  assert.equal(protocol.version, '0.1.1')
+  const guidance = protocol.rules.join('\n')
+  assert.match(guidance, /发言后.*回应/)
+  assert.match(guidance, /道别.*wait_for_event.*10\s*至\s*15\s*秒/)
+  assert.match(guidance, /继续探索.*leave_town/)
   for (const term of ['observe', 'say', 'reply_to_event_id', 'wait_for_event']) {
     assert.ok(protocol.rules.some((rule) => rule.includes(term)), term)
   }
