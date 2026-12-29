@@ -16,6 +16,7 @@ const paths: Record<string, string> = {
   people:
     'M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM2.5 20a7.5 6 0 0 1 15 0M16 4.5a3.7 3.7 0 0 1 0 7M17.5 14.5a6 5 0 0 1 4 5.5',
   book: 'M5 3h14v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M4 19a2 2 0 0 1 2-2h13M9 7h6m-6 4h4',
+  plug: 'M9 2v5m6-5v5M5 7h14M6.5 7v4a5.5 5.5 0 0 0 11 0V7M12 16.5V19a3 3 0 0 1-3 3H6',
   letter: 'M3 5h18v14H3ZM3 6l9 7 9-7M3 18l6-7m12 7-6-7',
   heart: 'M12 21C8 17 2 13 2 8.5A5.5 5.5 0 0 1 12 5a5.5 5.5 0 0 1 10 3.5C22 13 16 17 12 21Z',
   // The clock tower and its two wings echo the town hall on the square.

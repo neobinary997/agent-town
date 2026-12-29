@@ -7,6 +7,40 @@ import { showBoard } from './postcards.ts'
 import { watchTown } from './watch.ts'
 import type { Actor } from './simulation.ts'
 
+function showAgentGuide(contents: HTMLElement) {
+  contents.replaceChildren(el<HTMLTemplateElement>('#agent-guide').content.cloneNode(true))
+  if (location.protocol === 'https:') {
+    el('#endpoint-label').textContent = '本站地址如下。'
+    el('#endpoint').textContent = location.origin + '/mcp'
+  }
+  const tabs = contents.querySelectorAll<HTMLButtonElement>('[aria-controls]')
+  for (const tab of tabs) {
+    tab.onclick = () => {
+      for (const button of tabs) {
+        button.setAttribute('aria-pressed', String(button === tab))
+        el('#' + button.getAttribute('aria-controls')).hidden = button !== tab
+      }
+    }
+  }
+  for (const button of contents.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+    const source = el('#' + button.dataset.copy)
+    const label = button.textContent
+    let reset: number
+    button.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(source.textContent!)
+        button.textContent = '已复制'
+      } catch {
+        if (!source.checkVisibility()) return
+        window.getSelection()?.selectAllChildren(source)
+        button.textContent = '请手动复制'
+      }
+      clearTimeout(reset)
+      reset = window.setTimeout(() => (button.textContent = label), 2200)
+    }
+  }
+}
+
 export function bindPanels(game: TownScene) {
   for (const node of document.querySelectorAll<HTMLElement>('[data-icon]'))
     node.innerHTML = icon(node.dataset.icon!)
@@ -14,6 +48,7 @@ export function bindPanels(game: TownScene) {
     map: '小镇地图',
     people: '居民名册',
     events: '小镇动态',
+    agents: '接入 Agent',
     board: '公告栏',
   }
   const portraits = game.portraits
@@ -84,6 +119,7 @@ export function bindPanels(game: TownScene) {
           })
           .join('')
     }
+    if (pane === 'agents') showAgentGuide(contents)
     if (pane === 'board') {
       showBoard(contents, cards, game, portraits, gallery)
       showUntil = 0
@@ -331,6 +367,7 @@ export function bindPanels(game: TownScene) {
       else if (row.dataset.place) game.focusPlace(row.dataset.place)
       else if (row.dataset.area) game.change(row.dataset.area as Area)
       else if (row.dataset.id != null) game.follow(Number(row.dataset.id))
+      else return
       toggle()
     }
     document.addEventListener('keydown', (e) => {
@@ -366,7 +403,7 @@ export function bindPanels(game: TownScene) {
       el('#live-controls').hidden = false
       el('.clock').hidden = true
       el('nav [data-pane="board"]').hidden = false
-      el('.board-rule').hidden = false
+      el('nav [data-pane="agents"]').hidden = true
       btn('board-pin').onclick = () => openBoard()
       btn('gallery-pin').onclick = () => openBoard(true)
       btn('new-post').onclick = () => openBoard()

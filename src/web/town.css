@@ -246,6 +246,22 @@ nav button.active::after {
   height: 2px;
   background: var(--gold);
 }
+nav [data-pane='agents'] {
+  color: #18322f;
+  background: var(--gold);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+nav [data-pane='agents'] i {
+  color: inherit;
+}
+nav [data-pane='agents']:is(:hover, .active) {
+  background: #f7dfb0;
+  color: #18322f;
+}
+nav [data-pane='agents'].active::after {
+  background: currentColor;
+}
 #unread,
 #board-unread {
   position: absolute;
@@ -664,8 +680,65 @@ progress {
 #panel[data-pane='board'] {
   width: min(398px, 100% - var(--left) - var(--right));
 }
+#panel[data-pane='agents'] {
+  width: min(500px, 100% - var(--left) - var(--right));
+}
+#panel[data-pane='agents'] #contents,
 #panel[data-pane='board'] #contents {
   max-height: min(600px, 100dvh - var(--top) - var(--bottom) - 218px);
+}
+#panel[data-pane='agents'] #contents {
+  padding: 0 5px 4px;
+  font-size: 14px;
+  line-height: 1.65;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.guide-intro {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+[data-pane='agents'] ol {
+  margin: 0;
+  padding-left: 23px;
+}
+[data-pane='agents'] li::marker,
+[data-pane='agents'] :is(strong, a),
+[data-copy] {
+  color: var(--gold);
+}
+[data-pane='agents'] li + li {
+  margin-top: 14px;
+}
+[data-pane='agents'] h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+[data-pane='agents'] li p {
+  margin: 4px 0 0;
+}
+[data-pane='agents'] pre,
+#mission {
+  margin: 8px 0 0;
+  padding: 9px 11px;
+  white-space: pre-wrap;
+  border-radius: 7px;
+  background: #0b1e1e99;
+}
+[data-pane='agents'] pre {
+  font: 12px/1.65 Menlo, Consolas, monospace;
+}
+[data-copy] {
+  float: right;
+  font-size: 13px;
+  padding: 2px 6px;
+  margin-left: 6px;
+  border-radius: 5px;
+  background: var(--hover);
+}
+[data-copy]:hover {
+  background: #e9d1a333;
 }
 .card-tabs,
 .card-links {
@@ -790,10 +863,10 @@ progress {
   color: var(--gold);
 }
 @media (max-width: 1280px) {
-  .live #selection {
+  #selection {
     bottom: calc(var(--bottom) + 68px);
   }
-  .live #hud:has(#panel:not([hidden])) #selection {
+  #hud:has(#panel:not([hidden])) #selection {
     visibility: hidden;
   }
 }
@@ -801,11 +874,6 @@ progress {
   #new-post {
     top: calc(var(--top) + 77px);
     max-width: min(410px, 100vw - var(--left) - var(--right));
-  }
-}
-@media (max-width: 1010px) {
-  #selection {
-    bottom: calc(var(--bottom) + 68px);
   }
 }
 @media (max-width: 720px) {
@@ -863,9 +931,9 @@ progress {
     padding: 3px;
   }
   nav button {
-    padding: 0 10px;
-    gap: 6px;
-    font-size: 14px;
+    padding: 0 7px;
+    gap: 5px;
+    font-size: 13px;
     height: 42px;
   }
   nav i svg {
@@ -911,12 +979,7 @@ progress {
     max-width: min(28vw, 82px);
     padding: 2px 6px;
   }
-  .live nav button {
-    font-size: 13px;
-    padding: 0 7px;
-    gap: 5px;
-  }
-  .live nav .rule {
+  nav .rule {
     margin: 0;
   }
   #new-post {
@@ -924,7 +987,7 @@ progress {
   }
 }
 @media (max-width: 410px) {
-  .live nav button {
+  nav button {
     padding: 0 5px;
     gap: 4px;
   }
@@ -937,14 +1000,14 @@ progress {
 }
 @media (max-width: 370px) {
   #brand [data-icon='house'],
-  .live nav i {
+  nav [data-icon] {
     display: none;
   }
-  .live nav button {
-    padding: 0 9px;
+  nav button {
+    padding: 0 8px;
   }
-  .live nav #unread,
-  .live nav #board-unread {
+  nav #unread,
+  nav #board-unread {
     left: auto;
     right: 1px;
   }
@@ -954,17 +1017,18 @@ progress {
     display: none;
   }
   #contents,
+  #panel[data-pane='agents'] #contents,
   #panel[data-pane='board'] #contents {
     max-height: calc(100dvh - var(--top) - var(--bottom) - 210px);
   }
 }
-@media (max-height: 470px) and (min-width: 620px) {
+@media (max-height: 470px) and (min-width: 721px) {
   body:not(.live) #selection {
     bottom: var(--bottom);
     left: auto;
     right: calc(var(--right) + 60px);
     transform: none;
-    max-width: calc(100% - var(--left) - var(--right) - 425px);
+    max-width: calc(100% - var(--left) - var(--right) - 525px);
   }
 }
 @media (min-width: 721px) and (max-width: 839px) {
