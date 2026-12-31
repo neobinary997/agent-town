@@ -54,9 +54,9 @@ export function bindPanels(game: TownScene) {
     board: '公告栏',
   }
   const portraits = game.portraits
-  const residentName = (index: number) => (game.live ? game.live.names.get(index)! : residents[index].name)
+  const residentName = (index: number) => game.residentName(index)
   const displayName = (index: number) =>
-    residentName(index) + ' · ' + (game.live ? 'Agent' : residents[index].role)
+    residentName(index) + ' · ' + (game.live || index >= residents.length ? 'Agent' : residents[index].role)
   const btn = (key: string) => el<HTMLButtonElement>('#' + key)
   let pane = '',
     seen = 0,
@@ -135,11 +135,14 @@ export function bindPanels(game: TownScene) {
   }
   function updateRoster() {
     const order = [...game.sim.actors].sort(
-      (a, b) => Number(b.area === game.area) - Number(a.area === game.area),
+      (a, b) => (game.plaza ? Number(b.index >= residents.length) - Number(a.index >= residents.length) : 0)
+        || Number(b.area === game.area) - Number(a.area === game.area),
     )
     const key = JSON.stringify(order.map((a) => [a.index, a.area, residentName(a.index)]))
     if (key === roster) return
     roster = key
+    if (game.plaza) el('#panel h2 small').textContent =
+      residents.length + ' 位常住居民 · ' + (order.length - residents.length) + ' 位 Agent'
     contents.replaceChildren()
     if (!order.length) contents.textContent = '目前没有居民在场'
     for (const { index: i, area } of order) {
@@ -265,6 +268,7 @@ export function bindPanels(game: TownScene) {
   function refresh() {
     const { sim, tracked } = game
     if (game.live) refreshLive()
+    if (game.plaza) btn('new-post').hidden = pane !== '' || showUntil <= sim.elapsed
     const head = sim.entries[0]?.id ?? 0
     if (el('#time').textContent !== sim.clock) el('#time').textContent = sim.clock
     if (game.isDark !== night) {
@@ -312,7 +316,7 @@ export function bindPanels(game: TownScene) {
       while (contents.children.length > 120) contents.lastElementChild!.remove()
       seen = lastEntry = head
     }
-    if (pane === 'events' && game.live) {
+    if (pane === 'events' && (game.live || game.plaza)) {
       if (!head && !contents.firstChild) contents.textContent = '等待居民入镇'
       for (const row of contents.querySelectorAll<HTMLButtonElement>('button')) {
         const disabled = !sim.actors.some((a) => a.index === Number(row.dataset.id))
@@ -322,7 +326,7 @@ export function bindPanels(game: TownScene) {
     el('#unread').hidden = head <= seen
   }
   function pause() {
-    if (game.live) return
+    if (game.live || game.plaza) return
     game.stopped = !game.stopped
     const text = game.stopped ? '继续模拟' : '暂停模拟'
     btn('pause').classList.toggle('stopped', game.stopped)
@@ -383,6 +387,35 @@ export function bindPanels(game: TownScene) {
         if (!e.repeat) pause()
       }
     })
+    let connected = false
+    let announcement: number | undefined
+    const toast = btn('new-post')
+    game.onDisconnect = () => {
+      btn('visitors').hidden = false
+      btn('visitors').onclick = () => toggle('people')
+      btn('visitors').textContent = '重连中'
+    }
+    game.onPresence = (reset, joined) => {
+      if (!connected || reset) {
+        connected = true
+        roster = ''
+        seen = lastEntry = showUntil = 0
+        if (pane === 'events') contents.replaceChildren()
+        btn('visitors').hidden = false
+        btn('visitors').onclick = () => toggle('people')
+        toast.onclick = () => {
+          if (announcement !== undefined) game.follow(announcement)
+          showUntil = 0
+        }
+      }
+      const sim = game.plaza!
+      btn('visitors').textContent = (sim.actors.length - residents.length) + ' 位 Agent'
+      if (joined !== undefined) {
+        announcement = joined
+        toast.querySelector('span')!.textContent = residentName(joined) + ' 入镇了 · 点击跟随'
+        showUntil = sim.elapsed + 8
+      } else if (!sim.actors.some(a => a.index === announcement)) showUntil = 0
+    }
     seen = game.sim.entries[0]?.id ?? 0
     game.onUI = refresh
     game.onBackground = () => {

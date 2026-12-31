@@ -1,15 +1,6 @@
-export const residents = [
-  { id: 'amu', name: '阿木', role: '修理匠', color: '#db8b30' },
-  { id: 'xia', name: '小夏', role: '花艺师', color: '#47996c' },
-  { id: 'mo', name: '墨墨', role: '作家', color: '#7f5b9f' },
-  { id: 'tang', name: '糖糖', role: '烘焙师', color: '#d96c68' },
-  { id: 'lin', name: '林野', role: '邮差', color: '#407bb9' },
-  { id: 'qiao', name: '乔乔', role: '画家', color: '#bc528d' },
-  { id: 'haiyan', name: '海盐', role: '船长', color: '#325481' },
-  { id: 'paopao', name: '泡泡', role: '渔夫', color: '#289e9e' },
-  { id: 'songguo', name: '松果', role: '农夫', color: '#cb7934' },
-  { id: 'yezi', name: '叶子', role: '果农', color: '#83a83c' },
-]
+import { residents } from '../shared/locals.ts'
+
+export { residents }
 
 export const appearance = (slot: number) => slot % residents.length
 

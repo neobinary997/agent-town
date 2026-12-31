@@ -43,8 +43,8 @@ export function loginValid(req: Request, hash: string) {
 
 type Session = { hash: string; until: number; binding: string }
 type Seat = { name?: string; hash: string | null; issuedAt: number } | null
-type Registry = { revision: string; seats: Seat[]; purgeAt: number | null }
-const empty = (): Registry => ({ revision: random(), seats: starterNames.map(() => null), purgeAt: null })
+type Registry = { shared?: boolean; revision: string; seats: Seat[]; purgeAt: number | null }
+const empty = (): Registry => ({ shared: true, revision: random(), seats: starterNames.map(() => null), purgeAt: null })
 // Older registries only stored hashes for the starter residents.
 const seatName = (seat: Seat, slot: Slot) => seat?.name ?? residentName(slot)
 
@@ -61,6 +61,11 @@ export class Administration {
     this.registry.seats.forEach((key, slot) => {
       if (key?.hash) this.slots.set(key.hash, slot)
     })
+  }
+
+  // A registry issued before the public homepage stays private for its entire round.
+  get shared() {
+    return this.registry.shared === true || this.registry.purgeAt === null
   }
 
   get names() {
@@ -102,7 +107,7 @@ export class Administration {
     })
     const round = !endsAt ? 'ready' : endsAt <= Date.now() ? 'ended' : 'active'
     const revision = digest(JSON.stringify([this.registry.revision, round, seats.map(s => s.state)]))
-    return { revision, round, endsAt, purgeAt: this.purgeAt, seats }
+    return { revision, round, shared: this.shared, endsAt, purgeAt: this.purgeAt, seats }
   }
 
   // The Worker checks the separate login key and same-origin POST before forwarding here.
@@ -160,6 +165,7 @@ export class Administration {
           return fail(400)
         if (taken.has(name)) return fail(422)
       }
+      if (this.shared) this.registry.shared = true
       this.registry.purgeAt ??= Date.now() + retention
       if (this.registry.purgeAt <= Date.now()) return fail(409)
       token = 'town_res_' + random()

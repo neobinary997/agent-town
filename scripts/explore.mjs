@@ -26,7 +26,7 @@ export class ExploreWorld extends World {
 
   constructor({ solo, environment }) {
     const grants = solo ? [['town:visit', 'town:move'], []] : [scopes, scopes]
-    super({ grants, environment })
+    super({ grants, environment, shared: true })
     if (solo) this.revoke(1)
   }
 

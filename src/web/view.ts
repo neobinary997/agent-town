@@ -11,6 +11,7 @@ import {
   type Layout,
   type Point,
 } from '../shared/geography.ts'
+import { Plaza } from './plaza.ts'
 import { LiveTown } from './live.ts'
 import { appearance, atlases, frameHeight, frameWidth, pose, residentFrames, residents } from './residents.ts'
 import { Atmosphere } from './ambient.ts'
@@ -36,7 +37,10 @@ interface Pawn {
   heart: HTMLElement
 }
 export class TownScene extends Phaser.Scene {
-  sim!: Town | LiveTown
+  sim!: Town | LiveTown | Plaza
+  plaza?: Plaza
+  onPresence = (_reset: boolean, _joined?: number) => {}
+  onDisconnect = () => {}
   live?: LiveTown
   readonly recording = document.getElementById('recording')?.textContent
   readonly watching = !!this.recording || new URLSearchParams(location.search).get('live') === '1'
@@ -115,6 +119,7 @@ export class TownScene extends Phaser.Scene {
     this.events.once('shutdown', () => window.removeEventListener('resize', this.resize))
     this.bindCamera()
     this.onReady()
+    if (!embedded && !this.watching) this.connectPlaza(data)
     this.update(0, 0)
     el('#loading').hidden = true
     el('#hud').hidden = false
@@ -131,6 +136,34 @@ export class TownScene extends Phaser.Scene {
       this.load.start()
     }
   }
+  residentName(index: number) {
+    return (this.plaza ?? this.live)?.names.get(index) ?? residents[index]?.name ?? ''
+  }
+
+  private connectPlaza(data: Record<Area, Layout>) {
+    const stream = new EventSource('/api/plaza')
+    this.events.once('shutdown', () => stream.close())
+    stream.onmessage = ({ data: body }) => {
+      const plaza = this.plaza ?? new Plaza(new WorldStreets(data))
+      const { reset, joined } = plaza.receive(JSON.parse(body))
+      if (!this.plaza) {
+        plaza.minutes = this.sim.minutes
+        plaza.elapsed = this.sim.elapsed
+        this.stopped = false
+        this.speed = 1
+        this.sim = this.plaza = plaza
+        document.body.classList.add('shared')
+      }
+      if (reset && this.tracked >= residents.length) this.follow(-1)
+      this.onPresence(reset, joined)
+    }
+    stream.addEventListener('busy', () => this.onDisconnect())
+    stream.onerror = () => {
+      if (this.plaza) this.onDisconnect()
+      else if (stream.readyState === EventSource.CLOSED) stream.close()
+    }
+  }
+
   private worldMap(night: boolean) {
     const suffix = night ? '-night' : ''
     const map = document.createElement('canvas')
@@ -404,6 +437,7 @@ export class TownScene extends Phaser.Scene {
     label.className = 'actor'
     const chip = document.createElement('button')
     chip.className = 'actor-btn'
+    if (this.plaza && index >= residents.length) label.classList.add('visitor')
     const name = document.createElement('span')
     name.className = 'name'
     chip.append(name)
@@ -449,7 +483,7 @@ export class TownScene extends Phaser.Scene {
     shadow.setVisible(visible)
     if (!visible) return
     const selected = this.tracked === a.index
-    const name = this.live ? this.live.names.get(a.index)! : residents[a.index].name
+    const name = this.residentName(a.index) + (this.plaza && a.index >= residents.length ? ' · Agent' : '')
     if (chip.firstElementChild!.textContent !== name) {
       chip.firstElementChild!.textContent = name
       chip.setAttribute('aria-label', '跟随' + name)
@@ -473,7 +507,13 @@ export class TownScene extends Phaser.Scene {
     if (a.line && words.textContent !== a.line) words.textContent = a.line
     if (!speech.hidden) {
       const radius = speech.offsetWidth / 2 + 6
-      const offset = clamp(x, radius, width - radius) - x
+      let anchor = x
+      if (this.plaza && a.index >= residents.length) {
+        const above = this.sim.actors.find(b => b !== a && Math.abs(b.x - a.x) * this.k < radius + 36
+          && (a.y - b.y) * this.k > size && (a.y - b.y) * this.k < size + 82)
+        if (above) anchor += (above.x > a.x ? -1 : 1) * (radius + 34)
+      }
+      const offset = clamp(anchor, radius, width - radius) - x
       speech.style.marginLeft = offset + 'px'
       speech.style.setProperty('--tail', clamp(-offset, 18 - radius, radius - 18) + 'px')
       if (this.live) {
@@ -527,8 +567,8 @@ export class TownScene extends Phaser.Scene {
     }
     this.cameras.main.setZoom(k * this.density).centerOn(c.x, c.y)
     this.labels.classList.toggle('distant', k < 0.62)
-    if (this.live) {
-      const active = new Set(this.live.actors.map((a) => a.index))
+    if (this.live || this.plaza) {
+      const active = new Set(this.sim.actors.map((a) => a.index))
       for (const [index, pawn] of this.people) {
         if (active.has(index)) continue
         pawn.label.remove()

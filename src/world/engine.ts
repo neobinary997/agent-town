@@ -1,6 +1,7 @@
 import type { LiveAction, LiveEvent } from '../shared/events.ts'
 import { placeKey as key, type Streets } from '../shared/geography.ts'
 import { chooseScenery, type Environment, type Scenery } from './exploration.ts'
+import { Encounters, plazaFrame } from './encounters.ts'
 import { deliver, waitForEvent } from './feed.ts'
 import { destinations, travelTime } from './movement.ts'
 import { checkPreconditions, fail, scopes, type Call, type Result, type Scope, type Write } from './policy.ts'
@@ -14,6 +15,7 @@ export type WorldOptions = {
   now?: () => number
   expiresAt?: number
   grants?: readonly (readonly Scope[])[]
+  shared?: boolean
   size?: 2 | 3
   names?: readonly string[]
   snapshot?: WorldSnapshot
@@ -31,6 +33,7 @@ export class WorldEngine {
   now: () => number
   onChange: () => void = () => {}
 
+  private readonly encounters?: Encounters
   private readonly roads: Streets
   private readonly scenery?: Scenery
 
@@ -38,12 +41,14 @@ export class WorldEngine {
     this.roads = roads
     this.now = options.now ?? Date.now
     if (options.snapshot) {
-      const { events, residents, scenery } = structuredClone(options.snapshot)
+      const { events, residents, scenery, shared } = structuredClone(options.snapshot)
       this.events = events
       this.residents = residents.map(restoreResident)
       this.scenery = scenery
+      if (shared) this.encounters = new Encounters(roads, this.now(), shared)
       return
     }
+    if (options.shared) this.encounters = new Encounters(roads, this.now())
     this.scenery = chooseScenery(options.environment)
     const deadline = Math.min(this.now() + 15 * 60_000, options.expiresAt ?? Infinity)
     this.residents = Array.from({ length: options.names?.length ?? options.size ?? 2 }, (_, slot) =>
@@ -56,16 +61,21 @@ export class WorldEngine {
     this.onChange()
   }
 
+  plaza() {
+    return plazaFrame(this.now(), this.encounters, this.residents)
+  }
+
   snapshot(): WorldSnapshot {
     return structuredClone({
       events: this.events,
+      ...(this.encounters && { shared: this.encounters.state }),
       residents: this.residents.map(storeResident),
       ...(this.scenery && { scenery: this.scenery }),
     })
   }
 
   nextWake(): number | null {
-    let next = Infinity
+    let next = this.encounters?.nextWake(this.residents) ?? Infinity
     for (const { visit, trip } of this.residents) {
       if (!visit || visit.closed) continue
       next = Math.min(next, visit.endsAtMs, trip?.arrival ?? Infinity)
@@ -73,13 +83,13 @@ export class WorldEngine {
     return Number.isFinite(next) ? next : null
   }
 
-  private emit(r: Resident, place: string, action: LiveAction, reply?: string) {
+  private emit(r: Resident, place: string, action: LiveAction, reply?: string, ts = this.now()) {
     if (this.scenery && (action.kind === 'enter' || action.kind === 'arrive')) {
       action = { ...action, sighting: this.scenery[place]?.text ?? '此处暂无特别动静。' }
     }
     const event: LiveEvent = {
       id: this.events.length + 1,
-      ts: this.now(),
+      ts,
       slot: r.slot,
       name: r.name,
       place: key(place),
@@ -123,9 +133,26 @@ export class WorldEngine {
   tick() {
     const now = this.now()
     let changed = false
-    for (const r of this.residents) {
-      const v = r.visit
-      if (!v || v.closed) continue
+    // Split the interval before each arrival so late alarms cannot expose earlier speech.
+    const active = this.residents.filter(r => r.visit && !r.visit.closed)
+    if (this.encounters && active.length) {
+      const end = Math.min(now, active[0].visit!.endsAtMs - 1)
+      const arrivals = active.filter(r => r.trip && r.trip.arrival <= end)
+        .sort((a, b) => a.trip!.arrival - b.trip!.arrival)
+      for (const r of arrivals) {
+        const { to, arrival } = r.trip!
+        this.encounters.advance(arrival - 1, this.residents, this.events)
+        r.visit!.placeId = to
+        r.trip = undefined
+        this.emit(r, to, { kind: 'arrive' }, undefined, arrival)
+        changed = true
+      }
+      changed = this.encounters.advance(end, this.residents, this.events) || changed
+    } else if (this.encounters) {
+      changed = this.encounters.advance(now, this.residents, this.events)
+    }
+    for (const r of active) {
+      const v = r.visit!
       if (r.authority.revoked || now >= v.endsAtMs) {
         this.closeVisit(r)
         changed = true
@@ -144,8 +171,10 @@ export class WorldEngine {
     const v = r.visit!
     const sighting = v.placeId && r.feed.filter(({ event }) => event.sighting).at(-1)?.event.sighting
     const nearby = v.placeId
-      ? this.residents.filter((other) => other !== r && here(other, v.placeId!)).map(person)
+      ? this.residents.filter((other) => other !== r && here(other, v.placeId!)).map(other =>
+          this.encounters ? { ...person(other), resident_type: 'agent' } : person(other))
       : []
+    if (v.placeId && this.encounters) nearby.push(...this.encounters.nearby(v.placeId, this.now()))
     return {
       ok: true,
       position: r.trip
@@ -153,7 +182,7 @@ export class WorldEngine {
         : { state: 'here', place_id: v.placeId, ...(sighting && { sighting }) },
       nearby: nearby.slice(0, 20),
       nearby_truncated: nearby.length > 20,
-      destinations: destinations(r).map((place_id) => {
+      destinations: destinations(r, !!this.encounters).map((place_id) => {
         const label = this.roads.get(key(place_id)).place
         if (!this.scenery) return { place_id, label }
         const description = this.scenery[place_id]?.description
@@ -175,6 +204,8 @@ export class WorldEngine {
     const now = this.now()
     if (call.name === 'enter_town') {
       const v = createVisit(r.authority)
+      // Keep the same standing position on refresh, even for a sparse seat number.
+      if (this.encounters) r.standing = this.residents.filter(other => other.visit).length
       r.visit = v
       const { residentId, placeId } = v
       this.emit(r, placeId!, { kind: 'enter' })
@@ -197,7 +228,8 @@ export class WorldEngine {
     if (call.name === 'move_to') {
       const from = v.placeId!
       const arrival = now + travelTime(this.roads, from, call.place_id)
-      r.trip = { from, to: call.place_id, arrival }
+      r.trip = { from, to: call.place_id, arrival, ...(this.encounters && { start: now }) }
+      delete r.talking
       v.actionsLeft--
       v.placeId = null
       this.emit(r, from, { kind: 'move', from: key(from), place: key(call.place_id), arrival })
@@ -218,10 +250,10 @@ export class WorldEngine {
     r.lastSaid = now
     v.actionsLeft--
     v.speechLeft--
-    return {
-      ok: true,
-      event_id: this.emit(r, v.placeId!, { kind: 'say', text: call.text }, call.reply_to_event_id),
-    }
+    const event_id = this.emit(r, v.placeId!, { kind: 'say', text: call.text }, call.reply_to_event_id)
+    this.encounters?.hear(r, v.placeId!, this.roads.get(key(v.placeId!)).place,
+      call.text, event_id, now, call.reply_to_event_id)
+    return { ok: true, event_id }
   }
 
   // Accept typed commands only. External callers must validate untrusted input before dispatch.
@@ -236,7 +268,7 @@ export class WorldEngine {
       authority: r.authority,
       visit: r.visit,
       receipt,
-      destinations: new Set(destinations(r)),
+      destinations: new Set(destinations(r, !!this.encounters)),
       replyableEvents: new Set(
         r.feed
           .filter(({ event: e }) => e.kind === 'speech' && e.place_id === r.visit?.placeId)

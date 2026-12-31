@@ -56,6 +56,25 @@ const admin = (action, revision, expected, name = '') => request('/api/admin/' +
 }, expected, action === 'add' ? JSON.stringify({ name }) : undefined)
 const rejectMcp = (token) => request('/mcp', bearer(token), 401)
 
+async function publicMap() {
+  const res = await fetch(base + '/api/plaza', { signal: AbortSignal.timeout(5000) })
+  check(res.ok && res.headers.get('content-type')?.includes('text/event-stream'))
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let frame = ''
+  try {
+    while (!frame.includes('\n\n')) {
+      const { value, done } = await reader.read()
+      check(!done)
+      frame += value
+    }
+    const data = JSON.parse(frame.split('\n\n')[0].slice(6))
+    check(!data.events && Array.isArray(data.agents))
+    return data
+  } finally {
+    await reader.cancel()
+  }
+}
+
 async function main() {
   check(TOWN_ADMIN_KEY && TOWN_TOKEN_A && TOWN_WATCH)
   await admin('status', null, 401)
@@ -90,6 +109,7 @@ async function main() {
   }))
   check((await client.listTools()).tools.length === 9)
   const ready = await admin('status')
+  check(ready.shared && (await publicMap()).agents.length === 0)
   check(ready.round === 'ready' && ready.endsAt === null && ready.seats[0].state === 'issued')
   const entry = await client.callTool({ name: 'enter_town', arguments: { request_id: randomUUID() } })
   check(!entry.isError && entry.structuredContent?.ok)
@@ -146,17 +166,29 @@ async function main() {
   const online = await admin('status')
   check(online.endsAt === active.endsAt && online.seats[10].state === 'online')
 
+  stage = '匿名首页显示居民，隐藏原话与私人数据'
+  const text = '仅供同地居民和授权观众查看'
+  const said = await newcomer.callTool({ name: 'say', arguments: {
+    visit_id: resident.visit_id, request_id: randomUUID(), place_id: resident.place_id, text,
+  } })
+  check(said.structuredContent?.ok)
+  const map = await publicMap()
+  check(map.agents.length === 2 && map.agents.some(p => p.slot === 10 && p.talking))
+  const raw = JSON.stringify(map)
+  check(![resident.visit_id, resident.resident_id, resident.cursor, replacement.token,
+    text, said.structuredContent.event_id].some(secret => raw.includes(secret)))
   stage = '撤销与登出'
   const removed = await admin('residents/10/revoke', online.revision)
   check(removed.seats[10].state === 'revoked' && removed.seats[0].state === 'online')
   await rejectMcp(replacement.token)
-  check((await observe(client, original)).length === 0)
+  check((await publicMap()).agents.length === 1)
+  check(!(await observe(client, original)).some(p => p.resident_id === resident.resident_id))
   const revoked = await admin('residents/0/revoke', removed.revision)
   check(revoked.seats[0].state === 'revoked')
   await rejectMcp(second.token)
   await admin('residents/0/issue', revoked.revision, 409)
   const fresh = await admin('round', revoked.revision)
-  check(fresh.seats.length === 3)
+  check(fresh.seats.length === 3 && (await publicMap()).agents.length === 0)
   await rejectMcp(beforeEntry.token)
   check(fresh.round === 'ready' && fresh.purgeAt === null && fresh.seats.every(s => s.state === 'free'))
   await rejectMcp(second.token)

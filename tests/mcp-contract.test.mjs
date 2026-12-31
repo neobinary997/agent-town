@@ -251,7 +251,7 @@ test('四区的开放地点均对应可达的 Tiled 会面点，拒绝未开放�
     assert.ok(streets.path('fountain', key).length)
     assert.ok(validators.move_to.input({ ...inputs.move_to, place_id }))
   }
-  for (const place_id of ['square:unknown', 'square:flower', 'farm:field', 'fountain']) {
+  for (const place_id of ['square:unknown', 'square:quay', 'farm:field', 'fountain']) {
     assert.equal(validators.move_to.input({ ...inputs.move_to, place_id }), false, place_id)
     assert.equal(validators.say.input({ ...inputs.say, place_id }), false, place_id)
   }

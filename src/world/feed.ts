@@ -27,6 +27,14 @@ export function deliver(
           : 'arrived',
     ...(kind === 'say' ? { untrusted_text: action.text } : {}),
   }
+  return distribute(residents, event, reply, r, action)
+}
+
+export function distribute(
+  residents: readonly Resident[], event: Visible, reply?: string, r?: Resident, action?: LiveEvent,
+) {
+  const { place_id: place, kind } = event
+  const published = kind === 'notice' || kind === 'line'
   for (const viewer of residents) {
     if (published) {
       if (!viewer.visit || viewer.visit.closed || !viewer.authority.scopes.includes('town:board'))
@@ -35,7 +43,7 @@ export function deliver(
     const canSee = reply && viewer.feed.some((f) => f.event.event_id === reply)
     let visible = event
     if (canSee) visible = { ...event, reply_to_event_id: reply }
-    if (viewer === r && (kind === 'enter' || kind === 'arrive') && action.sighting) {
+    if (viewer === r && (action?.kind === 'enter' || action?.kind === 'arrive') && action.sighting) {
       visible = { ...event, sighting: { text: action.sighting, observed_unix_ms: action.ts } }
     }
     viewer.feed.push({ event: visible, cursor: id('c') })

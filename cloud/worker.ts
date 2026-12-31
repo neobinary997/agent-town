@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import { Administration, adminCookie, bearer, fail, loginValid, matches, privateHeaders, residentToken, roomName } from './admin.ts'
+import { plazaFrame } from '../src/world/encounters.ts'
 import { makeResident } from '../src/world/residents.ts'
 import { scopes } from '../src/world/policy.ts'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
@@ -52,6 +53,11 @@ export default {
     if (url.protocol !== 'https:' && url.hostname !== '127.0.0.1' && url.hostname !== 'localhost')
       return fail(403)
     const path = url.pathname
+    if (path === '/api/plaza') {
+      if (req.method !== 'GET') return fail(405)
+      if (!env.TOWN_ADMIN_HASH) return fail(404)
+      return env.SQUARE.getByName(roomName).fetch(new Request(url, { signal: req.signal }))
+    }
     const token = bearer(req)
     const admin = path.startsWith('/api/admin/')
     const watchManaged = path === '/api/live' && url.searchParams.get('managed') === '1'
@@ -126,7 +132,7 @@ export default {
   },
 }
 
-type Listener = { request: Request; controller: ReadableStreamDefaultController<Uint8Array>; close: () => void }
+type Listener = { publicView: boolean; request: Request; controller: ReadableStreamDefaultController<Uint8Array>; close: () => void }
 type Stored = { data: WorldSnapshot; purgeAt: number }
 
 export class Square extends DurableObject<Env> {
@@ -134,6 +140,7 @@ export class Square extends DurableObject<Env> {
   private readonly admin?: Administration
   private purgeAt: number
   private viewers = new Set<Listener>()
+  private plazaViewers = new Set<Listener>()
   private requests: number[][] = []
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -180,6 +187,7 @@ export class Square extends DurableObject<Env> {
     if (this.admin) {
       this.admin.clear()
       this.purgeAt = Infinity
+      this.broadcast()
     }
   }
 
@@ -198,32 +206,41 @@ export class Square extends DurableObject<Env> {
   }
 
   private notify(listener: Listener) {
-    if (this.admin && !this.admin.authenticated(listener.request)) return listener.close()
-    const data = this.state()
+    const { publicView } = listener
+    if (!publicView && this.admin && !this.admin.authenticated(listener.request)) return listener.close()
+    const data = publicView ? this.world?.plaza() ?? plazaFrame(Date.now()) : this.state()
     try {
       listener.controller.enqueue(encoder.encode('data: ' + JSON.stringify(data) + '\n\n'))
-      if (data.done) listener.close()
+      if ('done' in data && data.done) listener.close()
     } catch {
       listener.close()
     }
   }
   private broadcast() {
     for (const listener of this.viewers) this.notify(listener)
+    for (const listener of this.plazaViewers) this.notify(listener)
   }
 
-  private stream(req: Request) {
-    if (this.viewers.size >= 12) return fail(429)
+  private stream(req: Request, publicView = false) {
+    const viewers = publicView ? this.plazaViewers : this.viewers
+    if (publicView && viewers.size >= 32) {
+      // EventSource retries a completed 200 stream, but permanently closes on HTTP 429.
+      return new Response('retry: 10000\nevent: busy\ndata: {}\n\n', {
+        headers: { ...privateHeaders, 'Content-Type': 'text/event-stream' },
+      })
+    }
+    if (!publicView && viewers.size >= 12) return fail(429)
     let stop: () => void
     const body = new ReadableStream<Uint8Array>({
       start: (controller) => {
-        const listener: Listener = { request: req, controller, close: () => stop() }
+        const listener: Listener = { publicView, request: req, controller, close: () => stop() }
         const heartbeat = setInterval(() => {
           if (Date.now() >= this.purgeAt || (controller.desiredSize ?? 0) < -3) return stop()
           this.world?.tick()
           this.notify(listener)
         }, 12000)
         stop = () => {
-          if (!this.viewers.delete(listener)) return
+          if (!viewers.delete(listener)) return
           clearInterval(heartbeat)
           req.signal.removeEventListener('abort', stop)
           try {
@@ -232,7 +249,7 @@ export class Square extends DurableObject<Env> {
             /* reader already gone */
           }
         }
-        this.viewers.add(listener)
+        viewers.add(listener)
         req.signal.addEventListener('abort', stop, { once: true })
         this.notify(listener)
       },
@@ -261,6 +278,7 @@ export class Square extends DurableObject<Env> {
     if (admin && Date.now() >= this.purgeAt) this.clearRound()
     if (Date.now() >= this.purgeAt) return fail(410)
     this.world?.tick()
+    if (admin && path === '/api/plaza' && req.method === 'GET') return this.stream(req, true)
     if (admin && path.startsWith('/api/admin/')) {
       const result = admin.handle(req, this.world, () => this.clearRound(), requestedName)
       if (this.purgeAt !== admin.purgeAt && admin.purgeAt !== null) {
@@ -319,7 +337,7 @@ export class Square extends DurableObject<Env> {
         // Body reads and SDK dispatch can yield to revocation or a new round.
         if (admin && admin.slot(token) !== slot) return { ok: false, code: 'VISIT_UNAVAILABLE' }
         if (!this.world && (!admin || name !== 'enter_town')) return { ok: false, code: 'VISIT_UNAVAILABLE' }
-        const world = this.world ?? new World({ names: admin!.names, expiresAt: this.purgeAt })
+        const world = this.world ?? new World({ names: admin!.names, expiresAt: this.purgeAt, shared: admin!.shared })
         const result = world.call(slot, name, args, signal)
         // World dispatch commits writes synchronously. Invalid arguments leave no visit.
         if (!this.world && world.residents[slot].visit) {

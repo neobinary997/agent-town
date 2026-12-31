@@ -75,6 +75,8 @@ test('旧凭据兼容，按需签发并保留每位居民的编号、名字和�
   const act = (action, name, revision = state.revision) =>
     admin.handle(request(action, { Cookie: cookie, 'If-Match': revision }), undefined, undefined, name)
   assert.equal(admin.slot(oldToken), 0)
+  assert.equal(admin.shared, false)
+  assert.equal(state.shared, false)
   assert.deepEqual(admin.names, ['阿木', '小夏', '墨墨'])
   for (const action of ['residents/3/issue', 'residents/01/issue', 'residents/-1/issue', 'residents/888888888888888888888/revoke']) {
     assert.equal(act(action).status, 404)
@@ -106,6 +108,7 @@ test('旧凭据兼容，按需签发并保留每位居民的编号、名字和�
   assert.equal(replaced.seats[100].name, state.seats[100].name)
   state = replaced
   state = await act('residents/100/revoke').json()
+  assert.equal(admin.shared, false)
   assert.equal(admin.slot(replaced.token), null)
   assert.equal(admin.slot(tokens.at(-2)), 99)
   assert.equal(state.seats[100].state, 'revoked')

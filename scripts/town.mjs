@@ -37,9 +37,9 @@ function permissions(slot) {
 const world = trips
   ? new ExploreWorld({ solo: trips[0].solo, environment })
   : mode === 'server'
-    ? new World({ grants: [permissions('A'), permissions('B')], environment })
+    ? new World({ shared: true, grants: [permissions('A'), permissions('B')], environment })
     : mode === 'pair'
-      ? new World({ environment: environment ?? 'classic' })
+      ? new World({ shared: true, environment: environment ?? 'classic' })
       : undefined
 let last = 0
 const app = await serve({
@@ -63,6 +63,7 @@ const app = await serve({
 const controller = new AbortController()
 console.log('地图 ' + app.url + '/?live=1' + (replay ? '&replay=1' : ''))
 if (mode === 'example') console.log('预写示例 · 查看成品 ' + app.url + '/?live=1&view=board')
+if (!replay) console.log('共享首页 ' + app.url + '/ · 显示名字、位置和互动状态')
 if (!replay) console.log('MCP ' + app.url + '/mcp')
 let stopping = false
 async function stop() {

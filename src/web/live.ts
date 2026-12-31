@@ -42,7 +42,46 @@ function replayTimeline(events: LiveEvent[]): LiveEvent[] {
   )
 }
 
-type Walk = { start: number; end: number; route: Point[]; length: number }
+export type Walk = { start: number; end: number; route: Point[]; length: number }
+
+export function makeWalk(
+  streets: Streets, from: string, to: string, origin: Point, target: Point,
+  start: number, end: number, includeStops = false,
+): Walk {
+  const route = streets.path(from, to).map(({ x, y }) => ({ x, y }))
+  if (includeStops) {
+    route.unshift(origin)
+    route.push(target)
+  } else {
+    route[0] = origin
+    route[route.length - 1] = target
+  }
+  const length = route.slice(1).reduce((sum, p, i) => sum + distance(route[i], p), 0)
+  return { start, end, route, length }
+}
+
+export function updateWalk(actor: Actor, walk: Walk, now: number) {
+  const progress = Math.min(1, (now - walk.start) / (walk.end - walk.start))
+  let remaining = progress * walk.length
+  actor.step = remaining
+  for (let i = 1; i < walk.route.length; i++) {
+    const a = walk.route[i - 1],
+      b = walk.route[i]
+    const length = distance(a, b)
+    if (length === 0) continue
+    if (remaining > length && i < walk.route.length - 1) {
+      remaining -= length
+      continue
+    }
+    const dx = b.x - a.x,
+      dy = b.y - a.y
+    actor.x = a.x + (dx * remaining) / length
+    actor.y = a.y + (dy * remaining) / length
+    actor.area = areaAt(actor)
+    actor.direction = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 2 : 1) : dy > 0 ? 0 : 3
+    break
+  }
+}
 
 export class LiveTown {
   actors: Actor[] = []
@@ -93,11 +132,12 @@ export class LiveTown {
         !Number.isSafeInteger(e.id) ||
         e.id <= (events[i - 1]?.id ?? 0) ||
         !this.streets.nodes.has(e.place) ||
-        !['enter', 'leave', 'arrive', 'say', 'move', 'notice', 'line'].includes(e.kind) ||
+        !['enter', 'leave', 'arrive', 'say', 'response', 'move', 'notice', 'line'].includes(e.kind) ||
         ('sighting' in e &&
           ((e.kind !== 'enter' && e.kind !== 'arrive') ||
             typeof e.sighting !== 'string' || !e.sighting.trim() || e.sighting.length > 120)) ||
         (e.kind === 'say' && typeof e.text !== 'string') ||
+        (e.kind === 'response' && (typeof e.text !== 'string' || typeof e.speaker !== 'string')) ||
         ((e.kind === 'notice' || e.kind === 'line') &&
           (typeof e.notice_id !== 'string' || typeof e.text !== 'string')) ||
         (e.kind === 'notice' && typeof e.title !== 'string') ||
@@ -190,6 +230,10 @@ export class LiveTown {
     const at = this.streets.get(place).place
     this.names.set(slot, name)
     let actor = this.actors.find((a) => a.index === slot)
+    if (kind === 'response') {
+      this.addEntry(id, ts, slot, place, event.speaker + '回应' + name + '「' + event.text + '」')
+      return
+    }
     if (kind === 'notice' || kind === 'line') {
       const text =
         kind === 'notice' ? name + '发布了《' + event.title + '》' : name + '续写了「' + event.text + '」'
@@ -225,11 +269,8 @@ export class LiveTown {
       actor.status = kind === 'move' ? '前往' + at : '在' + at
       if (kind !== 'say') actor.sighting = kind === 'move' ? undefined : event.sighting
       if (kind === 'move') {
-        const route = this.streets.path(event.from, place).map(({ x, y }) => ({ x, y }))
-        route[0] = this.stand(event.from, slot)
-        route[route.length - 1] = this.stand(place, slot)
-        const length = route.slice(1).reduce((sum, p, i) => sum + distance(route[i], p), 0)
-        this.walks.set(slot, { start: event.ts, end: event.arrival, route, length })
+        this.walks.set(slot, makeWalk(this.streets, event.from, place,
+          this.stand(event.from, slot), this.stand(place, slot), event.ts, event.arrival))
       } else {
         this.walks.delete(slot)
         Object.assign(actor, this.stand(place, slot))
@@ -265,26 +306,7 @@ export class LiveTown {
       if (this.clockMs >= (this.speakingUntil.get(actor.index) ?? 0)) actor.line = ''
       const walk = this.walks.get(actor.index)
       if (!walk) continue
-      const progress = Math.min(1, (this.clockMs - walk.start) / (walk.end - walk.start))
-      let remaining = progress * walk.length
-      actor.step = remaining
-      for (let i = 1; i < walk.route.length; i++) {
-        const a = walk.route[i - 1],
-          b = walk.route[i]
-        const length = distance(a, b)
-        if (length === 0) continue
-        if (remaining > length && i < walk.route.length - 1) {
-          remaining -= length
-          continue
-        }
-        const dx = b.x - a.x,
-          dy = b.y - a.y
-        actor.x = a.x + (dx * remaining) / length
-        actor.y = a.y + (dy * remaining) / length
-        actor.area = areaAt(actor)
-        actor.direction = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 2 : 1) : dy > 0 ? 0 : 3
-        break
-      }
+      updateWalk(actor, walk, this.clockMs)
     }
   }
 }

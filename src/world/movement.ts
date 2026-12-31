@@ -1,3 +1,4 @@
+import { localPlaces } from '../shared/locals.ts'
 import { distance, placeKey, type Streets } from '../shared/geography.ts'
 import type { Resident } from './residents.ts'
 
@@ -30,8 +31,10 @@ export function travelTime(roads: Streets, from: string, to: string) {
   return Math.max(2500, Math.ceil((length / 55) * 1000))
 }
 
-export function destinations(r: Resident) {
+export const sharedPlaces = [...new Set([...openPlaces, ...localPlaces])]
+
+export function destinations(r: Resident, shared = false) {
   const v = r.visit
   if (!v?.placeId || !v.actionsLeft || !r.authority.scopes.includes('town:move')) return []
-  return openPlaces.filter((p) => p !== v.placeId)
+  return (shared ? sharedPlaces : openPlaces).filter((p) => p !== v.placeId)
 }

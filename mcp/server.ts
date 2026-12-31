@@ -79,10 +79,13 @@ export async function serve(
     onEvent?: (events: LiveEvent[]) => void
   } = {},
 ) {
-  const { tokens, world = new World(), port = 4177 } = options
+  const { tokens, port = 4177 } = options
+  const world = options.world ?? new World({ shared: !!tokens && !options.replay })
   if (tokens && (tokens[0] === tokens[1] || tokens.some((t) => !/^[A-Za-z0-9_-]{32,128}$/.test(t))))
     throw Error('需要两个不同的本地凭据，每个为 32 到 128 位 URL 安全字符。')
   const viewers = new Set<ServerResponse>()
+  const publicViewers = new Set<ServerResponse>()
+  const publicFrame = () => 'data: ' + JSON.stringify(world.plaza()) + '\n\n'
   const requests: [number[], number[]] = [[], []]
   const snapshot = () =>
     'data: ' +
@@ -95,6 +98,10 @@ export async function serve(
   world.onChange = () => {
     const frame = snapshot()
     for (const viewer of viewers) viewer.write(frame)
+    if (publicViewers.size) {
+      const presence = publicFrame()
+      for (const viewer of publicViewers) viewer.write(presence)
+    }
     options.onEvent?.(world.events)
   }
   async function route(req: IncomingMessage, res: ServerResponse) {
@@ -135,6 +142,17 @@ export async function serve(
       return handleMcp(req, res, world, slot as 0 | 1, body)
     }
     if (req.method !== 'GET') return reject(res, 405)
+    if (path === '/api/plaza' && !options.replay) {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' })
+      if (publicViewers.size >= 16) {
+        res.end('retry: 10000\nevent: busy\ndata: {}\n\n')
+        return
+      }
+      res.write(publicFrame())
+      publicViewers.add(res)
+      res.on('close', () => publicViewers.delete(res))
+      return
+    }
     if (path === '/api/live') {
       if (viewers.size >= 16) return reject(res, 429)
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no' })
@@ -182,6 +200,7 @@ export async function serve(
   const timer = setInterval(() => world.tick(), 100)
   const sync = setInterval(() => {
     for (const viewer of viewers) viewer.write(snapshot())
+    for (const viewer of publicViewers) viewer.write(publicFrame())
   }, 10_000)
   return {
     world,
@@ -191,7 +210,7 @@ export async function serve(
       clearInterval(sync)
       world.revoke(0)
       world.revoke(1)
-      for (const v of viewers) v.end()
+      for (const v of [...viewers, ...publicViewers]) v.end()
       await new Promise<void>((resolve) => {
         http.close(() => resolve())
         http.closeAllConnections()

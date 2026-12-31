@@ -1049,3 +1049,30 @@ progress {
     animation: none;
   }
 }
+
+.shared #pause,
+.shared #speed {
+  display: none;
+}
+#visitors {
+  padding: 0 9px;
+  color: #a4e6cf;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.visitor .name {
+  background: #10473f;
+  color: #d0ffed;
+  border: 1px solid #86dbc6;
+}
+.shared .visitor .name,
+.shared #selection b {
+  max-width: min(235px, 42vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 410px) {
+  .shared #time {
+    display: none;
+  }
+}

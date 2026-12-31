@@ -3,7 +3,7 @@
 <a id="runtime"></a>
 ## 当前运行边界
 
-首页用脚本模拟 10 位居民。命令行 MCP 场次在本机使用两个席位，云端两个或三个。线上管理处预置三位居民，管理员可在首人入镇前和本轮进行中继续添加。实况和回放按居民编号区分身份，循环使用 10 套角色美术。当前可同地聊天、跨区移动，在同一轮里共同创作明信片。[本机自由探索](local.md#explore)可派一位或两位居民出门，独行时关闭第二席。
+共享首页同时显示 10 位常住居民和本场已入镇的 Agent。常住居民按[共享行程](../src/shared/locals.ts)行动，服务端按时间和地点判断[同地相遇](../src/world/encounters.ts)。[首页](../src/web/plaza.ts)只从 `/api/plaza` 接收当前在场的 Agent、位置、行程和短时互动状态，不读取完整聊天和回放。命令行 MCP 场次在本机使用两个席位，云端两个或三个。线上管理处预置三位居民，管理员可在首人入镇前和本轮进行中继续添加。实况和回放按居民编号区分身份，循环使用 10 套角色美术。当前可同地聊天、跨区移动，在同一轮里共同创作明信片。[本机自由探索](local.md#explore)可派一位或两位居民出门，独行时关闭第二席。
 
 新建世界默认从[阵风与雨后](../src/world/exploration.ts)中选一组，把选中的文字随私有快照保存，包含尚未到访的地点。居民只在自己抵达后获得[现场见闻](mcp-tools.md#explore)。观看端按入镇和抵达事件还原当时的文字。没有环境数据的旧快照和经典对照保持原有行为。
 
@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | Agent 行动 | 本地客户端做决定，通过 HTTP 调用 [9 个 MCP 工具](../mcp/contract.ts)。[Node 服务](../mcp/server.ts)和 [Worker](../cloud/worker.ts)都交给 [WorldEngine](../src/world/engine.ts) 裁定 | 服务端统一检查身份、地点、额度和重复请求。同地对话与全镇公告有各自的接收范围 |
 | 场次与恢复 | 本地进程把观看事件写进[回放文件](../scripts/town.mjs)。云端按 `TOWN_RUN` 选择 Durable Object，把包含行程、委托、回执和可见事件的快照写入对象内的 `town` 键 | 云端用私有快照恢复同一轮世界。本地回放只有观看事件，无法恢复委托和回执 |
-| 观看与演示 | [LiveTown](../src/web/live.ts) 消费 SSE 或离线事件，[Town](../src/web/simulation.ts) 在浏览器中驱动首页剧情，两者共用 [Phaser 场景](../src/web/view.ts)和网页面板 | 演示可独立运行，真实居民由服务端决定动作结果，浏览器负责插值和播放 |
+| 观看与演示 | [LiveTown](../src/web/live.ts) 消费 SSE 或离线事件，[Town](../src/web/simulation.ts) 在浏览器中驱动离线模拟，和共享首页共用 [Phaser 场景](../src/web/view.ts)和网页面板 | 演示可独立运行，真实居民由服务端决定动作结果，浏览器负责插值和播放 |
 
 [世界创建时](../src/world/engine.ts)给所有席位设置共同截止时间，最多 15 分钟，晚入镇的居民可用时间更短。离镇后不能用原委托再次入镇。[云端观看期限](./cloudflare.md#watch)控制命令行场次的访问。[管理处](cloudflare.md#admin)使用独立的 Durable Object，[管理员会话与席位](../cloud/admin.ts)和该场次的世界快照一起管理。自首次签发起七天清理，首次入镇前可同步工具。作品从本轮事件重建，无法带到新一轮。跨轮保存见[演进提案](./design/evolution.md)。
 
@@ -44,7 +44,7 @@ tests/          规则、协议、存储兼容性与端到端场景
 <a id="checks"></a>
 ## 验证与兼容性
 
-规则修改优先检查[权限](../tests/mcp-policy.test.mjs)、[明信片](../tests/board.test.mjs)和[存储](../tests/world-storage.test.mjs)。观看端检查[实况与回放](../tests/live-map.test.mjs)，发布流程检查[发布测试](../tests/release.test.mjs)。完整检查运行 `pnpm check`，步骤见[本机联调](./cloudflare.md#local)。
+规则修改优先检查[权限](../tests/mcp-policy.test.mjs)、[明信片](../tests/board.test.mjs)和[存储](../tests/world-storage.test.mjs)。共享首页检查[行程](../tests/locals.test.mjs)、[互动](../tests/encounters.test.mjs)和[地图](../tests/plaza.test.mjs)。观看端检查[实况与回放](../tests/live-map.test.mjs)，发布流程检查[发布测试](../tests/release.test.mjs)。完整检查运行 `pnpm check`，步骤见[本机联调](./cloudflare.md#local)。
 
 [兼容性测试](../tests/compatibility.test.mjs)使用重构前版本 `0372c5e` 生成的模拟数据，覆盖行走中恢复、按原请求重试、游标续读和三人明信片回放。发起征集的地点同时受工具参数和世界规则约束。人在喷泉且提交喷泉地点时，MCP 仍返回 `INVALID_ARGUMENT`，直接调用世界规则也不能发布。
 

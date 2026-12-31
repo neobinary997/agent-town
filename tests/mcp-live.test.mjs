@@ -293,3 +293,40 @@ test('检查 5 秒冷却和每次入镇 15 句上限，重试和多页续读不�
   assert.equal((await expiring).code, 'VISIT_UNAVAILABLE')
   assert.equal(world.events.filter((e) => e.kind === 'leave').length, 2)
 })
+
+test('本机 MCP 入镇后匿名首页实时增加居民，只推位置和交谈状态，离镇恢复空名单', async t => {
+  const world = new World({ shared: true, now: () => 1000 })
+  const app = await serve({ world, tokens, port: 0 })
+  t.after(() => app.close())
+  const client = await connect(t, app.url, 0)
+  const stream = await fetch(app.url + '/api/plaza', { signal: AbortSignal.timeout(5000) })
+  const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader()
+  t.after(() => reader.cancel())
+  let buffer = ''
+  const frame = async () => {
+    while (!buffer.includes('\n\n')) {
+      const { value, done } = await reader.read()
+      assert.ok(!done)
+      buffer += value
+    }
+    const end = buffer.indexOf('\n\n')
+    const result = JSON.parse(buffer.slice(6, end))
+    buffer = buffer.slice(end + 2)
+    return result
+  }
+  assert.equal((await frame()).agents.length, 0)
+  const { visit_id } = await client.call('enter_town', { request_id: request_id() })
+  assert.equal((await frame()).agents[0].name, '阿木')
+  const text = '测试专用原文'
+  await client.call('say', { visit_id, request_id: request_id(), place_id, text })
+  const visible = await frame()
+  assert.ok(visible.agents[0].talking)
+  assert.ok(!JSON.stringify(visible).includes(text))
+  assert.ok(!('events' in visible))
+  await client.call('move_to', { visit_id, request_id: request_id(), place_id: 'square:flower' })
+  const walk = (await frame()).agents[0]
+  assert.equal(walk.walk.from, 'fountain')
+  assert.equal(walk.place, 'flower')
+  await client.call('leave_town', { visit_id, request_id: request_id() })
+  assert.deepEqual((await frame()).agents, [])
+})

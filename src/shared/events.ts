@@ -3,6 +3,7 @@ export type LiveAction =
   | { kind: 'enter' | 'arrive'; sighting?: string }
   | { kind: 'leave' }
   | { kind: 'say'; text: string }
+  | { kind: 'response'; speaker: string; text: string }
   | { kind: 'move'; from: string; place: string; arrival: number }
   | { kind: 'notice'; notice_id: string; title: string; text: string }
   | { kind: 'line'; notice_id: string; text: string }

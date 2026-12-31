@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { LiveEvent } from '../shared/events.ts'
+import type { EncounterState } from './encounters.ts'
 import type { Scenery } from './exploration.ts'
 import type { Authority, Result, Scope, Visit, Write } from './policy.ts'
 
@@ -23,7 +24,9 @@ export type Resident = {
   visit: Visit | null
   receipts: Map<string, Receipt>
   feed: { event: Visible; cursor: string }[]
-  trip?: { from: string; to: string; arrival: number }
+  trip?: { from: string; to: string; arrival: number; start?: number }
+  standing?: number
+  talking?: { until: number; index?: number }
   wait?: { until: number; finish: () => void }
   lastSaid: number
   reads: number[]
@@ -32,7 +35,7 @@ type StoredResident = Omit<Resident, 'wait' | 'receipts' | 'lastSaid'> & {
   receipts: [string, Receipt][]
   lastSaid: number | null
 }
-export type WorldSnapshot = { events: LiveEvent[]; residents: StoredResident[]; scenery?: Scenery }
+export type WorldSnapshot = { events: LiveEvent[]; residents: StoredResident[]; scenery?: Scenery; shared?: EncounterState }
 
 export function storeResident({ wait: _wait, receipts, lastSaid, ...state }: Resident): StoredResident {
   return { ...state, receipts: [...receipts], lastSaid: Number.isFinite(lastSaid) ? lastSaid : null }

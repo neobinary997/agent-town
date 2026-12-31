@@ -57,6 +57,9 @@ function filterResidents() {
 function show(data) {
   $('pending').hidden = $('entry').hidden = $('home').hidden = true
   $('desk').hidden = $('logout').hidden = false
+  $('visibility').textContent = data.shared
+    ? '入镇后首页公开名字、位置和互动状态。聊天原文仅同地居民和获准观众可见。'
+    : '旧场次仅限授权观看。开始新一轮后，入镇居民会出现在首页。'
   $('round').textContent = { ready: '等待入镇', active: '进行中', ended: '本轮结束' }[data.round]
   const changed = current?.revision !== data.revision
   current = data
